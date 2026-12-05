@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { Context } from 'hono';
 import PrintAgent, { type IPrintAgent } from '../models/print_agent';
 import PrintJob from '../models/print_job';
@@ -49,13 +50,29 @@ export async function reportPrinters(c: Context) {
   agent.wpp = wpp ?? 'unknown';
   if (version) agent.version = version;
   await agent.save();
+  c.header(PRINTER_REVISION, printerRevision(agent.printers));
   // The agent keeps staff's settings, so it can print for the web app on this PC without internet.
+  return c.json({ printers: agent.printers });
+}
+
+const PRINTER_REVISION = 'X-Restora-Printer-Revision';
+
+/** Hash only settings sent to this paired agent, not health or heartbeat timestamps. */
+function printerRevision(printers: IPrintAgent['printers']) {
+  return createHash('sha256').update(JSON.stringify(printers)).digest('hex');
+}
+
+export function printerSettings(c: Context) {
+  const agent = c.get('printAgent') as IPrintAgent;
+  c.header('Cache-Control', 'no-store');
+  c.header(PRINTER_REVISION, printerRevision(agent.printers));
   return c.json({ printers: agent.printers });
 }
 
 /** Slips waiting for this agent, oldest first. The agent asks every few seconds, which also tells the web app it is online. */
 export async function pendingJobs(c: Context) {
   const agent = c.get('printAgent') as IPrintAgent;
+  c.header(PRINTER_REVISION, printerRevision(agent.printers));
   const jobs = await PrintJob.find({ agentId: String(agent._id), status: 'pending' }).sort({ createdAt: 1 }).limit(20);
   // The agent prints a slip once per orderKey, kind and printer. A reprint (no autoKey) gets a key of its own, so it prints every time it is asked for.
   return c.json(jobs.map((job) => ({ _id: String(job._id), printer: job.printer, kind: job.kind, orderKey: job.autoKey ? job.orderKey : `${job.orderKey}~${job._id}`, width: job.width, copies: job.copies, order: job.order, header: job.header })));
@@ -74,4 +91,4 @@ export async function jobResult(c: Context) {
   return c.json({ success: true });
 }
 
-export default { pair: pairPrintAgent, printers: reportPrinters, jobs: pendingJobs, result: jobResult };
+export default { pair: pairPrintAgent, printers: reportPrinters, settings: printerSettings, jobs: pendingJobs, result: jobResult };

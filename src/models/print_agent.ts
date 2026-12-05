@@ -60,7 +60,8 @@ const PrinterSchema = new Schema<IPrinter>(
 const PrinterStatusSchema = new Schema<IPrinterStatus>(
   {
     systemName: { type: String, required: true },
-    port: { type: String, required: true },
+    // Winspool can omit a port name; preserve that as unknown metadata.
+    port: { type: String, default: '' },
     state: { type: String, enum: ['ready', 'offline', 'paper_out', 'error', 'not_found', 'unknown'], required: true },
     source: { type: String, enum: ['spooler', 'pnp', 'printer'], required: true },
     checkedAt: { type: Number, required: true },
