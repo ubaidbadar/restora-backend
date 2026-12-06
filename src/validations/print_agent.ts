@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 export const printAgentCreateSchema = z.object({
   name: z.string().trim().min(1, 'Name the PC, e.g. Counter PC').max(40),
+  client: z.enum(['desktop', 'legacy']).default('legacy'),
 });
 
 export const printerUpdateSchema = z.object({
@@ -20,6 +21,7 @@ export const printersReportSchema = z.object({
 
 export const agentPairSchema = printersReportSchema.extend({
   code: z.string().regex(/^\d{6}$/, 'The code is 6 digits'),
+  client: z.enum(['desktop', 'legacy']).default('legacy'),
 });
 
 export const printJobResultSchema = z.object({

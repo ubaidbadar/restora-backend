@@ -24,7 +24,7 @@ export default async function queuePrintJobs(
   if (!lines.length) return 0;
   const itemIds = lines.map((item) => toObjectId(item.itemId)).filter((id) => id !== null);
   const agents = await PrintAgent.aggregate<{ _id: unknown; printers: IPrinter[]; dishes: { _id: unknown; categoryId: string }[] }>([
-    { $match: { branchId: order.branchId, lastSeenAt: { $exists: true } } },
+    { $match: { branchId: order.branchId, client: 'desktop', lastSeenAt: { $exists: true } } },
     { $lookup: { from: MenuItem.collection.collectionName, pipeline: [{ $match: { restaurantId: getTenantId(), _id: { $in: itemIds } } }, { $project: { categoryId: 1 } }], as: 'dishes' } },
   ]);
 
