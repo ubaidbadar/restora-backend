@@ -953,12 +953,22 @@ describe('6. Transactional Khata Ledger & Payment Processing', () => {
       body: JSON.stringify({
         paymentMethod: 'cash',
         paymentStatus: 'khata',
+        paymentRequestId: 'c1d0a1a4-b38b-4ace-9cfe-20bfc403ba20',
       }),
     });
     expect(payRes.status).toBe(200);
     const paidOrder = (await payRes.json()) as any;
     expect(paidOrder.paymentStatus).toBe('khata');
     expect(paidOrder.total).toBe(1392); // 1200 + 16% cash tax
+
+    // The response was lost: replay the same payment, without recording a second ledger entry.
+    const retry = (body: object) => app.request(`/api/v1/orders/${order._id}/payment`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie, 'x-restaurant-id': restaurantId }, body: JSON.stringify(body),
+    });
+    const original = { paymentMethod: 'cash', paymentStatus: 'khata', paymentRequestId: 'c1d0a1a4-b38b-4ace-9cfe-20bfc403ba20' };
+    expect((await retry(original)).status).toBe(200);
+    expect((await retry({ ...original, paymentMethod: 'card' })).status).toBe(409);
+    expect((await retry({ ...original, paymentRequestId: 'c1d0a1a4-b38b-4ace-9cfe-20bfc403ba21' })).status).toBe(409);
 
     // 3. Verify Customer khataBalance
     const custRes = await app.request(`/api/v1/customers/${customerId}`, {
