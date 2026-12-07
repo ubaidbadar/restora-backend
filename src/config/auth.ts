@@ -117,6 +117,10 @@ function createAuth() {
       },
     },
     session: {
+      // Keep trusted restaurant browsers signed in across ordinary restarts and long closures.
+      // Active sessions roll forward daily; revocation and password-reset invalidation still apply.
+      expiresIn: 365 * 24 * 60 * 60,
+      updateAge: 24 * 60 * 60,
       // Where this sign-in works now. Set only by the server (POST /me/workplace, /me/branch, onboarding, joining).
       additionalFields: {
         activeRestaurantId: { type: 'string', required: false, input: false },

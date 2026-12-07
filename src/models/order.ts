@@ -63,6 +63,9 @@ export interface IOrder {
   total: number;
   paymentMethod?: 'cash' | 'card' | 'jazzcash' | 'easypaisa' | 'bank';
   paymentStatus: 'paid' | 'unpaid' | 'khata';
+  /** Stable identity of a payment submission, used to reconcile a lost response. */
+  paymentRequestId?: string;
+  paymentRequestFingerprint?: string;
   tableId?: string;
   tableName?: string;
   area?: string;
@@ -149,6 +152,8 @@ const OrderSchema = new Schema<IOrder>(
     total: { type: Number, required: true, default: 0 },
     paymentMethod: { type: String, enum: ['cash', 'card', 'jazzcash', 'easypaisa', 'bank'] },
     paymentStatus: { type: String, enum: ['paid', 'unpaid', 'khata'], default: 'unpaid', index: true },
+    paymentRequestId: { type: String },
+    paymentRequestFingerprint: { type: String },
     tableId: { type: String },
     tableName: { type: String },
     area: { type: String },
