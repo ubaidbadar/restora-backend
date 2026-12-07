@@ -82,7 +82,7 @@ describe('Site', () => {
     expect((await app.request('/v/' + String(order._id))).status).toBe(404);
     await Order.updateOne({ _id: order._id }, { $set: { status: 'cancelled' } });
     expect(await (await app.request('/v/' + code)).text()).toContain('Cancelled invoice');
-    await Order.collection.updateOne({ _id: order._id }, { $unset: { verificationCode: '' } });
+    await Order.collection.updateOne({ _id: new mongoose.Types.ObjectId(String(order._id)) }, { $unset: { verificationCode: '' } });
     await upgradeInvoiceCodes();
     const upgraded = await Order.findById(order._id);
     expect(upgraded?.verificationCode).toMatch(/^[A-Za-z0-9_-]{22}$/);
