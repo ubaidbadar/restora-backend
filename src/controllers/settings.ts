@@ -29,7 +29,7 @@ export async function updateSettings(c: Context) {
     logo?: string | null;
     taxByPaymentMethod?: Record<string, number>;
     whatsappTemplates?: Record<string, string>;
-    receipt?: Record<string, string>;
+    receipt?: { ntn?: string; strn?: string; footer?: string; showVerificationQr?: boolean };
     appearance?: Record<string, string>;
   };
 
@@ -47,7 +47,7 @@ export async function updateSettings(c: Context) {
     settings.set(`whatsappTemplates.${key}`, text);
   }
   for (const [key, text] of Object.entries(body.receipt ?? {})) {
-    settings.set(`receipt.${key}`, text || undefined);
+    settings.set(`receipt.${key}`, typeof text === 'boolean' ? text : text || undefined);
   }
   for (const [key, value] of Object.entries(body.appearance ?? {})) {
     settings.set(`appearance.${key}`, value);
