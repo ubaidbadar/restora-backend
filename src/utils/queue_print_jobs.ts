@@ -30,6 +30,10 @@ export default async function queuePrintJobs(
 
   const categoryOf = (itemId: string, dishes: { _id: unknown; categoryId: string }[]) => dishes.find((dish) => String(dish._id) === itemId)?.categoryId;
   const snapshot = JSON.parse(JSON.stringify(order)) as Record<string, unknown> & { items: IOrder['items'] };
+  const createdAt = new Date(String(snapshot.createdAt ?? ''));
+  if (Number.isFinite(createdAt.getTime())) snapshot.receiptDate = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Karachi', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true,
+  }).format(createdAt);
   // The token is printed as it is, so every agent, also one installed before changes, prints the label.
   if (change) snapshot.dailyToken = `${order.dailyToken} ${change.label}`;
   const orderKey = (order.clientId || String(order._id)) + (change ? `~${change.key}` : '');
@@ -53,7 +57,7 @@ export default async function queuePrintJobs(
             width: printer.width,
             copies: printer.copies,
             order: { ...snapshot, items: JSON.parse(JSON.stringify(items)) },
-            header,
+            header: kind === 'receipt' ? header : { ...header, logo: undefined },
             autoKey: auto ? `${agentId}|${printer.systemName}|${kind}|${orderKey}` : undefined,
           },
         ];
