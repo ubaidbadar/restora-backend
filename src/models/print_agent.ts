@@ -33,6 +33,8 @@ export interface IPrintAgent {
   /** SHA-256 of the agent's token, to find it with one indexed query. The token itself is never kept. */
   tokenLookup?: string;
   version?: string;
+  /** Explicit client type: never dispatch new print jobs to the discontinued PC agent. */
+  client?: 'desktop' | 'legacy';
   lastSeenAt?: string;
   /** Until the agent pairs: the code typed into it. */
   pairing?: { code: string; expiresAt: string } | null;
@@ -82,6 +84,7 @@ const PrintAgentSchema = new Schema<IPrintAgent>(
     branchId: { type: String, required: true, index: true },
     tokenLookup: { type: String, unique: true, sparse: true },
     version: { type: String },
+    client: { type: String, enum: ['desktop', 'legacy'], default: 'legacy' },
     lastSeenAt: { type: String },
     pairing: {
       type: new Schema({ code: { type: String, required: true }, expiresAt: { type: String, required: true } }, { _id: false }),

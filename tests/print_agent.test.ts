@@ -57,7 +57,7 @@ const placeOrder = (items: unknown[], extra: Record<string, unknown> = {}) => po
 
 describe('Print agents', () => {
   it('adds a PC with a pairing code, and refuses a stranger', async () => {
-    const res = await post('/api/v1/print-agents', { name: 'Counter PC' });
+    const res = await post('/api/v1/print-agents', { name: 'Counter PC', client: 'desktop' });
     expect(res.status).toBe(201);
     agent = res.body;
     expect(agent.pairing.code).toMatch(/^\d{6}$/);
@@ -75,7 +75,9 @@ describe('Print agents', () => {
     const wrong = await post('/api/v1/print-agent/pair', { code: '000000', printers: [] }, 'POST', { Cookie: '' });
     expect(wrong.status).toBe(400);
 
-    const paired = await post('/api/v1/print-agent/pair', { code: agent.pairing.code, version: '0.1.0', printers: ['EPSON TM-T20', 'Kitchen Star'] }, 'POST', { Cookie: '' });
+    const legacyAttempt = await post('/api/v1/print-agent/pair', { code: agent.pairing.code, printers: [] }, 'POST', { Cookie: '' });
+    expect(legacyAttempt.status).toBe(400);
+    const paired = await post('/api/v1/print-agent/pair', { code: agent.pairing.code, client: 'desktop', version: '0.1.0', printers: ['EPSON TM-T20', 'Kitchen Star'] }, 'POST', { Cookie: '' });
     expect(paired.status).toBe(200);
     token = paired.body.token;
     expect(token.length).toBeGreaterThan(30);
@@ -101,6 +103,22 @@ describe('Print agents', () => {
 
     const missing = await post(`/api/v1/print-agents/${agent._id}/printers/Nope`, { label: 'X', prints: [], categoryIds: [], width: 48, copies: 1 }, 'PATCH');
     expect(missing.status).toBe(404);
+  });
+
+  it('does not send new jobs to a configured legacy PC agent', async () => {
+    const legacy = (await post('/api/v1/print-agents', { name: 'Old PC' })).body;
+    const paired = (await post('/api/v1/print-agent/pair', { code: legacy.pairing.code, printers: ['Old Printer'] }, 'POST', { Cookie: '' })).body;
+    await post(`/api/v1/print-agents/${legacy._id}/printers/Old%20Printer`, { label: 'Old printer', prints: ['receipt'], categoryIds: [], width: 48, copies: 1 }, 'PATCH');
+    // This order contains only drinks: no kitchen job; only the desktop receipt should be queued.
+    const order = (await placeOrder([{ itemId: coke._id, qty: 1 }])).body;
+    const queued = await post('/api/v1/print-jobs', { orderId: order._id, kind: 'receipt' });
+    expect(queued.body.queued).toBe(1);
+    const oldJobs = await app.request('/api/v1/print-agent/jobs', { headers: { Authorization: `Bearer ${paired.token}` } });
+    expect(await oldJobs.json()).toEqual([]);
+    const jobs = (await agentGet('/jobs')).body;
+    expect(jobs).toHaveLength(1);
+    await app.request(`/api/v1/print-agent/jobs/${jobs[0]._id}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ status: 'printed' }) });
+    await post(`/api/v1/print-agents/${legacy._id}`, {}, 'DELETE');
   });
 
   it('queues a kitchen slip with only the printer\'s dishes when an order is taken', async () => {

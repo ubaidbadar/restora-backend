@@ -14,7 +14,7 @@ const MAX_MISSES_PER_MINUTE = 20;
 
 /** The agent types the code it was given; it answers its token, and from then on proves itself with that token. */
 export async function pairPrintAgent(c: Context) {
-  const { code, version, printers } = c.get('validatedJson');
+  const { code, version, printers, client } = c.get('validatedJson');
   misses = misses.filter((at) => Date.now() - at < 60_000);
   if (misses.length >= MAX_MISSES_PER_MINUTE) throw httpError(429, 'Too many wrong codes. Wait a minute.');
 
@@ -22,7 +22,7 @@ export async function pairPrintAgent(c: Context) {
   const agent = await runWithoutTenant(() =>
     PrintAgent.findOne({ 'pairing.code': code, 'pairing.expiresAt': { $gt: new Date().toISOString() } })
   );
-  if (!agent) {
+  if (!agent || (agent.client ?? 'legacy') !== client) {
     misses.push(Date.now());
     throw httpError(400, 'That code is wrong or has expired. Get a new one in Settings.');
   }
@@ -72,6 +72,8 @@ export function printerSettings(c: Context) {
 /** Slips waiting for this agent, oldest first. The agent asks every few seconds, which also tells the web app it is online. */
 export async function pendingJobs(c: Context) {
   const agent = c.get('printAgent') as IPrintAgent;
+  // Do not hand jobs to the discontinued standalone agent, including pre-cutover jobs.
+  if (agent.client !== 'desktop') return c.json([]);
   c.header(PRINTER_REVISION, printerRevision(agent.printers));
   const jobs = await PrintJob.find({ agentId: String(agent._id), status: 'pending' }).sort({ createdAt: 1 }).limit(20);
   // The agent prints a slip once per orderKey, kind and printer. A reprint (no autoKey) gets a key of its own, so it prints every time it is asked for.
