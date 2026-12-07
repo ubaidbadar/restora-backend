@@ -45,6 +45,7 @@ import site from './site/server';
 
 import startRestaurantCleanupWorker from './src/workers/restaurant_cleanup';
 import upgradeTableCodes from './src/workers/table_codes';
+import upgradeInvoiceCodes from './src/workers/invoice_codes';
 import upgradePhotoSizes from './src/workers/photo_sizes';
 
 const app = new Hono();
@@ -190,6 +191,7 @@ if (process.env.NODE_ENV !== 'test' && mongoose.connection.readyState === 0) {
     .then(() => {
       console.log('[Database] Connected to MongoDB successfully');
       startRestaurantCleanupWorker();
+      upgradeInvoiceCodes().catch((err) => console.error('[Invoices] Verification code backfill failed:', err));
       upgradeTableCodes().catch((err) => console.error('[Tables] Making QR links readable failed:', err));
       upgradePhotoSizes().catch((err) => console.error('[Photos] Making small sizes failed:', err));
     })

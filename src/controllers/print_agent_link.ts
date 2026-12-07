@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { Context } from 'hono';
 import PrintAgent, { type IPrintAgent } from '../models/print_agent';
 import PrintJob from '../models/print_job';
@@ -39,11 +40,32 @@ export async function pairPrintAgent(c: Context) {
 /** The printers Windows lists now, sent again when they change. Staff's names and settings are kept. */
 export async function reportPrinters(c: Context) {
   const agent = c.get('printAgent') as IPrintAgent & { save: () => Promise<unknown> };
-  const { version, printers } = c.get('validatedJson');
+  const { version, printers, printerStatuses, wpp } = c.get('validatedJson');
   agent.printers = mergePrinters(agent.printers, printers);
+  // Status is evidence, not staff configuration. Keep only the queues this
+  // same agent reports, and clear old evidence when an older agent sends names only.
+  agent.printerStatuses = (printerStatuses ?? []).filter((status: { systemName: string }) =>
+    printers.includes(status.systemName)
+  );
+  agent.wpp = wpp ?? 'unknown';
   if (version) agent.version = version;
   await agent.save();
+  c.header(PRINTER_REVISION, printerRevision(agent.printers));
   // The agent keeps staff's settings, so it can print for the web app on this PC without internet.
+  return c.json({ printers: agent.printers });
+}
+
+const PRINTER_REVISION = 'X-Restora-Printer-Revision';
+
+/** Hash only settings sent to this paired agent, not health or heartbeat timestamps. */
+function printerRevision(printers: IPrintAgent['printers']) {
+  return createHash('sha256').update(JSON.stringify(printers)).digest('hex');
+}
+
+export function printerSettings(c: Context) {
+  const agent = c.get('printAgent') as IPrintAgent;
+  c.header('Cache-Control', 'no-store');
+  c.header(PRINTER_REVISION, printerRevision(agent.printers));
   return c.json({ printers: agent.printers });
 }
 
@@ -52,6 +74,7 @@ export async function pendingJobs(c: Context) {
   const agent = c.get('printAgent') as IPrintAgent;
   // Do not hand jobs to the discontinued standalone agent, including pre-cutover jobs.
   if (agent.client !== 'desktop') return c.json([]);
+  c.header(PRINTER_REVISION, printerRevision(agent.printers));
   const jobs = await PrintJob.find({ agentId: String(agent._id), status: 'pending' }).sort({ createdAt: 1 }).limit(20);
   // The agent prints a slip once per orderKey, kind and printer. A reprint (no autoKey) gets a key of its own, so it prints every time it is asked for.
   return c.json(jobs.map((job) => ({ _id: String(job._id), printer: job.printer, kind: job.kind, orderKey: job.autoKey ? job.orderKey : `${job.orderKey}~${job._id}`, width: job.width, copies: job.copies, order: job.order, header: job.header })));
@@ -70,4 +93,4 @@ export async function jobResult(c: Context) {
   return c.json({ success: true });
 }
 
-export default { pair: pairPrintAgent, printers: reportPrinters, jobs: pendingJobs, result: jobResult };
+export default { pair: pairPrintAgent, printers: reportPrinters, settings: printerSettings, jobs: pendingJobs, result: jobResult };

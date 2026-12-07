@@ -10,6 +10,7 @@ const linkRouter = new Hono();
 linkRouter.post('/pair', validateBody(agentPairSchema), linkController.pair);
 
 linkRouter.use('*', printAgentGuard);
+linkRouter.get('/printers', linkController.settings);
 linkRouter.put('/printers', validateBody(printersReportSchema), linkController.printers);
 linkRouter.get('/jobs', linkController.jobs);
 linkRouter.post('/jobs/:id', validateBody(printJobResultSchema), linkController.result);
