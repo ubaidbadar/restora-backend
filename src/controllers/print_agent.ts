@@ -11,11 +11,11 @@ export async function listPrintAgents(c: Context) {
 }
 
 export async function createPrintAgent(c: Context) {
-  const { name } = c.get('validatedJson');
+  const { name, client } = c.get('validatedJson');
   const branchId = await resolveBranchId(c);
   for (let attempt = 0; attempt < 5; attempt++) {
     try {
-      const agent = await PrintAgent.create({ name, branchId, pairing: newPairing(), printers: [] });
+      const agent = await PrintAgent.create({ name, client, branchId, pairing: newPairing(), printers: [] });
       await logAudit({ action: 'print_agent.added', actor: auditActor(c), target: { type: 'print_agent', id: String(agent._id), label: agent.name } });
       return c.json(agent, 201);
     } catch (err) {

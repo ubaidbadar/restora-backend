@@ -229,7 +229,7 @@ export function toMe({ user, via, device, workplace, restaurants }: { user: Omit
               taxSet: Boolean(saved?.taxSet),
               taxByPaymentMethod: { ...DEFAULT_SETTINGS.taxByPaymentMethod, ...saved?.taxByPaymentMethod },
               whatsappTemplates: { ...DEFAULT_SETTINGS.whatsappTemplates, ...saved?.whatsappTemplates },
-              receipt: receipt?.ntn || receipt?.strn || receipt?.footer ? { ntn: receipt.ntn || undefined, strn: receipt.strn || undefined, footer: receipt.footer || undefined } : undefined,
+              receipt: { ntn: receipt?.ntn || undefined, strn: receipt?.strn || undefined, footer: receipt?.footer || undefined, showVerificationQr: receipt?.showVerificationQr === true },
               appearance: { theme: 'indigo', mode: 'light', sidebar: 'plain', ...saved?.appearance },
               updatedAt: saved?.updatedAt ? new Date(saved.updatedAt).toISOString() : undefined,
             },

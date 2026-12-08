@@ -1,5 +1,6 @@
 import mongoose, { Schema, type Document, type Model } from 'mongoose';
 import tenantPlugin from './plugins/tenant_plugin';
+import randomToken from '../utils/random_token';
 import ORDER_STATUSES, { type OrderStatus } from '../constants/order_status';
 import CANCEL_REASONS, { type CancelReason } from '../constants/cancel_reasons';
 import type { IAuditEntry } from './audit_entry';
@@ -42,6 +43,8 @@ export interface IOrder {
   _id?: string;
   restaurantId?: string;
   dailyToken: number;
+  /** Public, unguessable reference for the customer invoice (not an authentication credential). */
+  verificationCode?: string;
   branchId: string;
   customerId?: string;
   /** Immutable WhatsApp recipient/number used for the order's invoice. */
@@ -63,6 +66,9 @@ export interface IOrder {
   total: number;
   paymentMethod?: 'cash' | 'card' | 'jazzcash' | 'easypaisa' | 'bank';
   paymentStatus: 'paid' | 'unpaid' | 'khata';
+  /** Stable identity of a payment submission, used to reconcile a lost response. */
+  paymentRequestId?: string;
+  paymentRequestFingerprint?: string;
   tableId?: string;
   tableName?: string;
   area?: string;
@@ -125,6 +131,7 @@ const OrderCancellationSchema = new Schema(
 const OrderSchema = new Schema<IOrder>(
   {
     dailyToken: { type: Number, required: true },
+    verificationCode: { type: String, immutable: true },
     branchId: { type: String, required: true, index: true },
     customerId: { type: String, index: true },
     whatsappPhone: { type: String, index: true },
@@ -149,6 +156,8 @@ const OrderSchema = new Schema<IOrder>(
     total: { type: Number, required: true, default: 0 },
     paymentMethod: { type: String, enum: ['cash', 'card', 'jazzcash', 'easypaisa', 'bank'] },
     paymentStatus: { type: String, enum: ['paid', 'unpaid', 'khata'], default: 'unpaid', index: true },
+    paymentRequestId: { type: String },
+    paymentRequestFingerprint: { type: String },
     tableId: { type: String },
     tableName: { type: String },
     area: { type: String },
@@ -183,6 +192,10 @@ const OrderSchema = new Schema<IOrder>(
 );
 
 OrderSchema.plugin(tenantPlugin);
+OrderSchema.pre('validate', function () {
+  if (this.isNew && !this.verificationCode) this.verificationCode = randomToken(16);
+});
+OrderSchema.index({ verificationCode: 1 }, { unique: true, partialFilterExpression: { verificationCode: { $type: 'string' } } });
 // Live updates on a standalone MongoDB read what changed lately (services/order_events).
 OrderSchema.index({ updatedAt: 1 });
 OrderSchema.index({ restaurantId: 1, branchId: 1, dayKey: 1, dailyToken: 1 });

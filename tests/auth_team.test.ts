@@ -71,6 +71,20 @@ describe('Auth, onboarding and team management', () => {
     expect((await json(res)).code).toBe('signed_out');
   });
 
+  it('renews a persistent sign-in and sends the renewed cookie to the browser', async () => {
+    const person = await signup('persistent-session@test.com', 'Persistent session');
+    const sessions = mongoose.connection.db!.collection('session');
+    const oldExpiry = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
+    await sessions.updateMany({ userId: toObjectId(person.userId) }, { $set: { expiresAt: oldExpiry, updatedAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000) } });
+    const renewed = await call(person, 'GET', '/me');
+    expect(renewed.status).toBe(200);
+    expect(renewed.headers.getSetCookie().some((cookie) => cookie.includes('session_token='))).toBe(true);
+    const session = await sessions.findOne({ userId: toObjectId(person.userId) });
+    expect(new Date(session!.expiresAt).getTime()).toBeGreaterThan(Date.now() + 360 * 24 * 60 * 60 * 1000);
+    await sessions.deleteMany({ userId: toObjectId(person.userId) });
+    expect((await call(person, 'GET', '/me')).status).toBe(401);
+  });
+
   it('has no workplace before onboarding, and refuses restaurant data', async () => {
     const me = await json(await call(owner, 'GET', '/me'));
     expect(me.user.email).toBe('team-owner@test.com');
@@ -94,7 +108,7 @@ describe('Auth, onboarding and team management', () => {
     expect(wp.branch._id).toBe(mainBranchId);
     expect(wp.settings.taxSet).toBe(false);
     expect(data.me.restaurants).toEqual([{ _id: restaurantId, name: 'Team Grill', isOwner: true }]);
-    expect('receipt' in wp.settings).toBe(false);
+    expect(wp.settings.receipt).toEqual({ showVerificationQr: false });
     expect(wp.roleNames).toEqual(['Owner']);
   });
 
@@ -124,7 +138,7 @@ describe('Auth, onboarding and team management', () => {
     expect(settings.updatedAt).toBe(new Date(settings.updatedAt).toISOString());
 
     await call(owner, 'PATCH', '/settings', { receipt: { ntn: '1234567-8' } });
-    expect((await json(await call(owner, 'GET', '/me'))).workplace.settings.receipt).toEqual({ ntn: '1234567-8' });
+    expect((await json(await call(owner, 'GET', '/me'))).workplace.settings.receipt).toEqual({ ntn: '1234567-8', showVerificationQr: false });
 
     // The theme is the restaurant's: indigo, light and a plain sidebar (today's look) until changed, one key at a time.
     expect(settings.appearance).toEqual({ theme: 'indigo', mode: 'light', sidebar: 'plain' });

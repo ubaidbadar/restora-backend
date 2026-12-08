@@ -675,9 +675,10 @@ export async function updateOrderStatus(c: Context) {
 
 export async function recordPayment(c: Context) {
   const id = c.req.param('id') ?? '';
-  const { paymentMethod, paymentStatus = 'paid', discount, deliveryFee } = c.get('validatedJson') as {
+  const { paymentMethod, paymentStatus = 'paid', discount, deliveryFee, paymentRequestId } = c.get('validatedJson') as {
     paymentMethod: PaymentMethod;
     paymentStatus?: 'paid' | 'khata';
+    paymentRequestId?: string;
     discount?: number;
     deliveryFee?: number;
   };
@@ -686,6 +687,12 @@ export async function recordPayment(c: Context) {
   const order = await Order.findOne(scopedOrderId(c, id)).catch(() => null);
   if (!order) {
     return c.json({ message: 'Order not found' }, 404);
+  }
+  const paymentRequestFingerprint = JSON.stringify([paymentMethod, paymentStatus, discount ?? null, deliveryFee ?? null]);
+  // An exact retry returns the already-recorded result without touching the customer ledger or audit log.
+  if (paymentRequestId && order.paymentRequestId === paymentRequestId) {
+    if (order.paymentRequestFingerprint !== paymentRequestFingerprint) return c.json({ message: 'Payment retry does not match the original request' }, 409);
+    return c.json(order);
   }
   if (order.status === 'cancelled') {
     return c.json({ message: 'A cancelled order cannot be paid' }, 400);
@@ -715,6 +722,7 @@ export async function recordPayment(c: Context) {
         $set: {
           paymentMethod,
           paymentStatus,
+          ...(paymentRequestId ? { paymentRequestId, paymentRequestFingerprint } : {}),
           discount: totals.discount,
           deliveryFee: appliedDelivery,
           taxRate,

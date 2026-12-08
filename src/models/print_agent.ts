@@ -16,6 +16,14 @@ export interface IPrinter {
   present: boolean;
 }
 
+export interface IPrinterStatus {
+  systemName: string;
+  port: string;
+  state: 'ready' | 'offline' | 'paper_out' | 'error' | 'not_found' | 'unknown';
+  source: 'spooler' | 'pnp' | 'printer';
+  checkedAt: number;
+}
+
 /** The app on a branch's PC that prints for the web app. */
 export interface IPrintAgent {
   _id?: string;
@@ -25,10 +33,15 @@ export interface IPrintAgent {
   /** SHA-256 of the agent's token, to find it with one indexed query. The token itself is never kept. */
   tokenLookup?: string;
   version?: string;
+  /** Explicit client type: never dispatch new print jobs to the discontinued PC agent. */
+  client?: 'desktop' | 'legacy';
   lastSeenAt?: string;
   /** Until the agent pairs: the code typed into it. */
   pairing?: { code: string; expiresAt: string } | null;
   printers: IPrinter[];
+  /** Non-authoritative point-in-time evidence, separate from staff printer settings. */
+  printerStatuses?: IPrinterStatus[];
+  wpp?: boolean | 'unknown';
   createdAt?: string;
   updatedAt?: string;
 }
@@ -46,6 +59,18 @@ const PrinterSchema = new Schema<IPrinter>(
   { _id: false }
 );
 
+const PrinterStatusSchema = new Schema<IPrinterStatus>(
+  {
+    systemName: { type: String, required: true },
+    // Winspool can omit a port name; preserve that as unknown metadata.
+    port: { type: String, default: '' },
+    state: { type: String, enum: ['ready', 'offline', 'paper_out', 'error', 'not_found', 'unknown'], required: true },
+    source: { type: String, enum: ['spooler', 'pnp', 'printer'], required: true },
+    checkedAt: { type: Number, required: true },
+  },
+  { _id: false }
+);
+
 const hideSecrets = (_doc: unknown, ret: Record<string, unknown>) => {
   if (ret._id) ret._id = String(ret._id);
   delete ret.tokenLookup;
@@ -59,12 +84,16 @@ const PrintAgentSchema = new Schema<IPrintAgent>(
     branchId: { type: String, required: true, index: true },
     tokenLookup: { type: String, unique: true, sparse: true },
     version: { type: String },
+    client: { type: String, enum: ['desktop', 'legacy'], default: 'legacy' },
     lastSeenAt: { type: String },
     pairing: {
       type: new Schema({ code: { type: String, required: true }, expiresAt: { type: String, required: true } }, { _id: false }),
       default: null,
     },
     printers: { type: [PrinterSchema], default: [] },
+    printerStatuses: { type: [PrinterStatusSchema], default: [] },
+    // The agent validates this before reporting; unknown is always safe.
+    wpp: { type: Schema.Types.Mixed, default: 'unknown' },
   },
   { timestamps: true, toJSON: { virtuals: true, transform: hideSecrets }, toObject: { virtuals: true, transform: hideSecrets } }
 );

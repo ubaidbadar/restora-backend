@@ -57,7 +57,7 @@ const placeOrder = (items: unknown[], extra: Record<string, unknown> = {}) => po
 
 describe('Print agents', () => {
   it('adds a PC with a pairing code, and refuses a stranger', async () => {
-    const res = await post('/api/v1/print-agents', { name: 'Counter PC' });
+    const res = await post('/api/v1/print-agents', { name: 'Counter PC', client: 'desktop' });
     expect(res.status).toBe(201);
     agent = res.body;
     expect(agent.pairing.code).toMatch(/^\d{6}$/);
@@ -75,7 +75,9 @@ describe('Print agents', () => {
     const wrong = await post('/api/v1/print-agent/pair', { code: '000000', printers: [] }, 'POST', { Cookie: '' });
     expect(wrong.status).toBe(400);
 
-    const paired = await post('/api/v1/print-agent/pair', { code: agent.pairing.code, version: '0.1.0', printers: ['EPSON TM-T20', 'Kitchen Star'] }, 'POST', { Cookie: '' });
+    const legacyAttempt = await post('/api/v1/print-agent/pair', { code: agent.pairing.code, printers: [] }, 'POST', { Cookie: '' });
+    expect(legacyAttempt.status).toBe(400);
+    const paired = await post('/api/v1/print-agent/pair', { code: agent.pairing.code, client: 'desktop', version: '0.1.0', printers: ['EPSON TM-T20', 'Kitchen Star'] }, 'POST', { Cookie: '' });
     expect(paired.status).toBe(200);
     token = paired.body.token;
     expect(token.length).toBeGreaterThan(30);
@@ -101,6 +103,22 @@ describe('Print agents', () => {
 
     const missing = await post(`/api/v1/print-agents/${agent._id}/printers/Nope`, { label: 'X', prints: [], categoryIds: [], width: 48, copies: 1 }, 'PATCH');
     expect(missing.status).toBe(404);
+  });
+
+  it('does not send new jobs to a configured legacy PC agent', async () => {
+    const legacy = (await post('/api/v1/print-agents', { name: 'Old PC' })).body;
+    const paired = (await post('/api/v1/print-agent/pair', { code: legacy.pairing.code, printers: ['Old Printer'] }, 'POST', { Cookie: '' })).body;
+    await post(`/api/v1/print-agents/${legacy._id}/printers/Old%20Printer`, { label: 'Old printer', prints: ['receipt'], categoryIds: [], width: 48, copies: 1 }, 'PATCH');
+    // This order contains only drinks: no kitchen job; only the desktop receipt should be queued.
+    const order = (await placeOrder([{ itemId: coke._id, qty: 1 }])).body;
+    const queued = await post('/api/v1/print-jobs', { orderId: order._id, kind: 'receipt' });
+    expect(queued.body.queued).toBe(1);
+    const oldJobs = await app.request('/api/v1/print-agent/jobs', { headers: { Authorization: `Bearer ${paired.token}` } });
+    expect(await oldJobs.json()).toEqual([]);
+    const jobs = (await agentGet('/jobs')).body;
+    expect(jobs).toHaveLength(1);
+    await app.request(`/api/v1/print-agent/jobs/${jobs[0]._id}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ status: 'printed' }) });
+    await post(`/api/v1/print-agents/${legacy._id}`, {}, 'DELETE');
   });
 
   it('queues a kitchen slip with only the printer\'s dishes when an order is taken', async () => {
@@ -229,6 +247,66 @@ describe('Print agents', () => {
     expect(byName['Kitchen Star']).toMatchObject({ label: 'Kitchen', present: true });
     expect(byName['Bar Star']).toMatchObject({ label: 'Bar Star', prints: [], present: true });
     expect(byName['EPSON TM-T20'].present).toBe(false);
+  });
+
+  it('stores additive health and WPP without changing the legacy printers array', async () => {
+    const report = {
+      printers: ['Kitchen Star', 'Bar Star'],
+      printerStatuses: [
+        { systemName: 'Kitchen Star', port: 'USB001', state: 'unknown', source: 'spooler', checkedAt: 1890000000 },
+        { systemName: 'Bar Star', port: '', state: 'offline', source: 'spooler', checkedAt: 1890000000 },
+        { systemName: 'unconfigured', port: 'USB999', state: 'ready', source: 'printer', checkedAt: 1890000000 },
+      ],
+      wpp: false,
+    };
+    const res = await app.request('/api/v1/print-agent/printers', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify(report),
+    });
+    expect(res.status).toBe(200);
+    expect(Array.isArray(((await res.json()) as Json).printers)).toBe(true);
+    let list = (await (await app.request('/api/v1/print-agents', { headers })).json()) as Json[];
+    expect(list[0].wpp).toBe(false);
+    expect(list[0].printerStatuses).toHaveLength(2);
+    expect(list[0].printerStatuses[0]).toMatchObject({ systemName: 'Kitchen Star', state: 'unknown' });
+    expect(list[0].printerStatuses[1]).toMatchObject({ systemName: 'Bar Star', port: '', state: 'offline' });
+    // Old installed agents send only string[]; stale health must not survive them.
+    const older = await app.request('/api/v1/print-agent/printers', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ printers: ['Kitchen Star', 'Bar Star'] }),
+    });
+    expect(older.status).toBe(200);
+    list = (await (await app.request('/api/v1/print-agents', { headers })).json()) as Json[];
+    expect(list[0].printerStatuses).toHaveLength(0);
+    expect(list[0].wpp).toBe('unknown');
+    expect(list[0].printers.find((p: Json) => p.systemName === 'Kitchen Star').label).toBe('Kitchen');
+  });
+
+  it('announces settings edits immediately without replacing the jobs array', async () => {
+    const auth = { Authorization: `Bearer ${token}` };
+    const jobs = () => app.request('/api/v1/print-agent/jobs', { headers: auth });
+    const settings = () => app.request('/api/v1/print-agent/printers', { headers: auth });
+    const revision = 'X-Restora-Printer-Revision';
+    const before = await jobs();
+    const original = before.headers.get(revision);
+    expect(original).toMatch(/^[a-f0-9]{64}$/);
+    expect(Array.isArray(await before.json())).toBe(true);
+    expect((await settings()).headers.get(revision)).toBe(original);
+    expect((await jobs()).headers.get(revision)).toBe(original);
+
+    const edit = await post(`/api/v1/print-agents/${agent._id}/printers/${encodeURIComponent('Kitchen Star')}`, {
+      label: 'Hot kitchen', prints: ['kitchen'], categoryIds: [], width: 48, copies: 2,
+    }, 'PATCH');
+    expect(edit.status).toBe(200);
+    const next = (await jobs()).headers.get(revision);
+    expect(next).toMatch(/^[a-f0-9]{64}$/);
+    expect(next).not.toBe(original);
+    const refreshed = await settings();
+    expect(refreshed.headers.get(revision)).toBe(next);
+    expect(refreshed.headers.get('Cache-Control')).toBe('no-store');
+    const body = await refreshed.json() as Json;
+    expect(body.printers.find((p: Json) => p.systemName === 'Kitchen Star')).toMatchObject({ label: 'Hot kitchen', copies: 2 });
+    expect((await app.request('/api/v1/print-agent/printers')).status).toBe(401);
   });
 
   it('refuses a wrong token, and stops a removed agent at once', async () => {

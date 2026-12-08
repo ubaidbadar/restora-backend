@@ -24,12 +24,16 @@ export default async function queuePrintJobs(
   if (!lines.length) return 0;
   const itemIds = lines.map((item) => toObjectId(item.itemId)).filter((id) => id !== null);
   const agents = await PrintAgent.aggregate<{ _id: unknown; printers: IPrinter[]; dishes: { _id: unknown; categoryId: string }[] }>([
-    { $match: { branchId: order.branchId, lastSeenAt: { $exists: true } } },
+    { $match: { branchId: order.branchId, client: 'desktop', lastSeenAt: { $exists: true } } },
     { $lookup: { from: MenuItem.collection.collectionName, pipeline: [{ $match: { restaurantId: getTenantId(), _id: { $in: itemIds } } }, { $project: { categoryId: 1 } }], as: 'dishes' } },
   ]);
 
   const categoryOf = (itemId: string, dishes: { _id: unknown; categoryId: string }[]) => dishes.find((dish) => String(dish._id) === itemId)?.categoryId;
   const snapshot = JSON.parse(JSON.stringify(order)) as Record<string, unknown> & { items: IOrder['items'] };
+  const createdAt = new Date(String(snapshot.createdAt ?? ''));
+  if (Number.isFinite(createdAt.getTime())) snapshot.receiptDate = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Karachi', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true,
+  }).format(createdAt);
   // The token is printed as it is, so every agent, also one installed before changes, prints the label.
   if (change) snapshot.dailyToken = `${order.dailyToken} ${change.label}`;
   const orderKey = (order.clientId || String(order._id)) + (change ? `~${change.key}` : '');
@@ -53,7 +57,7 @@ export default async function queuePrintJobs(
             width: printer.width,
             copies: printer.copies,
             order: { ...snapshot, items: JSON.parse(JSON.stringify(items)) },
-            header,
+            header: kind === 'receipt' ? header : { ...header, logo: undefined },
             autoKey: auto ? `${agentId}|${printer.systemName}|${kind}|${orderKey}` : undefined,
           },
         ];
