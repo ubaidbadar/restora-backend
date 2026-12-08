@@ -108,7 +108,7 @@ describe('Auth, onboarding and team management', () => {
     expect(wp.branch._id).toBe(mainBranchId);
     expect(wp.settings.taxSet).toBe(false);
     expect(data.me.restaurants).toEqual([{ _id: restaurantId, name: 'Team Grill', isOwner: true }]);
-    expect('receipt' in wp.settings).toBe(false);
+    expect(wp.settings.receipt).toEqual({ showVerificationQr: false });
     expect(wp.roleNames).toEqual(['Owner']);
   });
 
@@ -138,7 +138,7 @@ describe('Auth, onboarding and team management', () => {
     expect(settings.updatedAt).toBe(new Date(settings.updatedAt).toISOString());
 
     await call(owner, 'PATCH', '/settings', { receipt: { ntn: '1234567-8' } });
-    expect((await json(await call(owner, 'GET', '/me'))).workplace.settings.receipt).toEqual({ ntn: '1234567-8' });
+    expect((await json(await call(owner, 'GET', '/me'))).workplace.settings.receipt).toEqual({ ntn: '1234567-8', showVerificationQr: false });
 
     // The theme is the restaurant's: indigo, light and a plain sidebar (today's look) until changed, one key at a time.
     expect(settings.appearance).toEqual({ theme: 'indigo', mode: 'light', sidebar: 'plain' });

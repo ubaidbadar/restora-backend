@@ -10,7 +10,7 @@ export default interface RestaurantSettings {
   taxByPaymentMethod: Record<'cash' | 'card' | 'jazzcash' | 'easypaisa' | 'bank', number>;
   whatsappTemplates: Record<'winback' | 'reservation', string>;
   /** Tax numbers and a closing line printed on customer receipts; each is left off while empty (all of it in `/me`). */
-  receipt?: { ntn?: string; strn?: string; footer?: string };
+  receipt?: { ntn?: string; strn?: string; footer?: string; showVerificationQr?: boolean };
   /**
    * How Restora looks for everyone in the restaurant: one of the themes (each has a light and a dark side), light, dark
    * or each device's own setting, and the desktop sidebar in the theme colour or plain. Always in `/me`, with defaults.

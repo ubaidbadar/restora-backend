@@ -12,11 +12,12 @@ export default function printHeader(c: Context) {
   const logo = workplace?.restaurant.logo;
   return {
     restaurant: workplace?.restaurant.name ?? '',
-    logo: logo && (logo.startsWith('https://') || (logo.length <= 2_800_000 && /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,/i.test(logo))) ? logo : undefined,
+    logo: logo && (logo.startsWith('https://') || logo.startsWith('/uploads/') || (logo.length <= 2_800_000 && /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,/i.test(logo))) ? logo : undefined,
     branch: branch ? [branch.name, branch.address, branch.area, branch.city].filter(Boolean).join(', ') : undefined,
     phone: branch?.phone || undefined,
     ntn: receipt?.ntn || undefined,
     strn: receipt?.strn || undefined,
     footer: receipt?.footer || undefined,
+    showVerificationQr: receipt?.showVerificationQr === true,
   };
 }

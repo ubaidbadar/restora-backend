@@ -248,6 +248,26 @@ describe('3. Centralized Owner Permission Bypass & Role Guard', () => {
     expect(res.status).toBe(200);
   });
 
+  it('defaults invoice QR off and persists both explicit enable and disable', async () => {
+    const headers = { Cookie: ownerCookie, 'Content-Type': 'application/json' };
+    const me = async () => {
+      const res = await app.request('/api/v1/me', { headers });
+      expect(res.status).toBe(200);
+      return await res.json() as { workplace: { settings: { receipt: { showVerificationQr: boolean } } } };
+    };
+    expect((await me()).workplace.settings.receipt.showVerificationQr).toBe(false);
+    for (const enabled of [true, false]) {
+      const res = await app.request('/api/v1/settings', {
+        method: 'PATCH', headers, body: JSON.stringify({ receipt: { showVerificationQr: enabled } }),
+      });
+      expect(res.status).toBe(200);
+      expect((await res.json() as { receipt: { showVerificationQr: boolean } }).receipt.showVerificationQr).toBe(enabled);
+      expect((await me()).workplace.settings.receipt.showVerificationQr).toBe(enabled);
+    }
+    const res = await app.request('/api/v1/settings', { method: 'PATCH', headers, body: JSON.stringify({ receipt: { showVerificationQr: 'false' } }) });
+    expect(res.status).toBe(400);
+  });
+
   it('allows Owner to access settings:manage endpoint', async () => {
     const res = await app.request('/api/v1/settings', {
       headers: { Cookie: ownerCookie, 'x-restaurant-id': restaurantId },
