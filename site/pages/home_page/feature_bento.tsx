@@ -150,7 +150,7 @@ const TILES: Tile[] = [
   },
   {
     title: 'Keeps going offline',
-    text: 'When the internet drops, orders are saved with their own numbers and send themselves when it\'s back. With Restora Print, the kitchen slip still prints.',
+    text: 'When the internet drops, orders are saved with their own numbers and send themselves when it\'s back. With Restora POS for Windows, the kitchen slip still prints.',
     visual: (
       <div className="flex flex-col items-start gap-2 text-[0.8rem] font-semibold">
         <span className="inline-flex items-center gap-2 rounded-full bg-chili px-3 py-1.5 text-white">
