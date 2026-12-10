@@ -56,6 +56,21 @@ async function owner(email = 'site-owner@test.com') {
 }
 
 describe('Site', () => {
+  it('promotes the official Windows POS instead of the legacy print agent', async () => {
+    const store = 'https://apps.microsoft.com/detail/9N7V9CQFPB4H';
+    for (const path of ['/', '/download', '/llms.txt']) {
+      const response = await app.request(path);
+      expect(response.status).toBe(200);
+      const html = await response.text();
+      expect(html).toContain(store);
+      expect(html).not.toContain('restora-pc-agent.exe');
+      expect(html).not.toContain('Run anyway');
+    }
+    const download = await (await app.request('/download')).text();
+    expect(download).toContain('Restora POS for Windows');
+    expect(download).toContain('Microsoft Store');
+    expect(download).not.toContain('6-digit code');
+  });
   it('verifies only a single invoice, excludes customer details and reflects cancellation', async () => {
     const restaurant = await Restaurant.create({ name: 'Verification Kitchen' });
     const branch = await Branch.create({ name: 'Verification Branch', restaurantId: String(restaurant._id) });
