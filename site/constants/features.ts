@@ -11,7 +11,7 @@ const FEATURES = [
     id: 'printing',
     icon: 'printing',
     title: 'Kitchen slips that print themselves',
-    summary: 'Install Restora Print, a free Windows app, on the counter PC. Every new order prints in the kitchen on its own, guest orders from the QR menu too, and receipts carry your logo.',
+    summary: 'Install Restora POS, the free Windows desktop app with built-in printing, on the counter PC. Every new order prints in the kitchen on its own, guest orders from the QR menu too, and receipts carry your logo.',
     points: ['A kitchen slip for every order, with nobody pressing print', 'Keeps printing orders taken on the PC while offline', 'Your logo on receipts', 'Changed and cancelled orders print a clear slip', 'Receipt, USB and network printers', 'Or print from the browser on any device'],
   },
   {
@@ -47,7 +47,7 @@ const FEATURES = [
     icon: 'offline',
     title: 'Works when the internet does not',
     summary: 'Orders keep going when the connection drops. They are saved on the device and sent when it is back, so a slow evening never stops the counter.',
-    points: ['New orders offline, with their own numbers', 'Kitchen slips still print on a PC with Restora Print', 'Sends by itself when back online', 'Shows what is waiting to send', 'Works on slow mobile data'],
+    points: ['New orders offline, with their own numbers', 'Kitchen slips still print in Restora POS for Windows', 'Sends by itself when back online', 'Shows what is waiting to send', 'Works on slow mobile data'],
   },
   {
     id: 'team',
