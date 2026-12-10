@@ -56,6 +56,18 @@ async function owner(email = 'site-owner@test.com') {
 }
 
 describe('Site', () => {
+  it('links to the native Windows POS app instead of the old standalone installer', async () => {
+    for (const path of ['/', '/download']) {
+      const response = await app.request(path);
+      expect(response.status).toBe(200);
+      const html = await response.text();
+      expect(html).toContain('href="https://apps.microsoft.com/detail/9N7V9CQFPB4H"');
+      expect(html).toContain('Restora POS');
+      expect(html).not.toContain('restora-pc-agent.exe');
+      expect(html).not.toContain('Run anyway');
+    }
+    expect(await (await app.request('/llms.txt')).text()).toContain('https://apps.microsoft.com/detail/9N7V9CQFPB4H');
+  });
   it('verifies only a single invoice, excludes customer details and reflects cancellation', async () => {
     const restaurant = await Restaurant.create({ name: 'Verification Kitchen' });
     const branch = await Branch.create({ name: 'Verification Branch', restaurantId: String(restaurant._id) });
