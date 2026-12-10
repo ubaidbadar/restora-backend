@@ -10,11 +10,11 @@ import whatsappLink from '../../utils/whatsapp_link';
 const WINDOWS_POINTS = [
   'Manage orders, tables, payments and your restaurant directly from the Windows app',
   'Built-in printing without a separate print agent',
-  'Kitchen slips print the moment an order comes in, from the counter or from a guest at the table',
+  'Automatic kitchen slips for new orders, including guest orders when connected',
   'Orders taken on the PC while the internet is down still print',
   'Receipts carry your restaurant’s logo',
   'Changed and cancelled orders print a clear slip for the kitchen',
-  'Any printer Windows can see: receipt, USB or network',
+  'Supports compatible Windows receipt, USB and network printers',
 ];
 
 const STEPS = [
@@ -104,7 +104,7 @@ export default function DownloadPage() {
           ))}
         </div>
         <div className="mt-14 flex flex-col gap-3 sm:flex-row">
-          <Button as="a" href={appLink('/', 'download')} size="lg">
+          <Button as="a" href={appLink('/signup', 'download')} size="lg">
             Open Restora in your browser
           </Button>
           <Button as="a" href={whatsappLink(`Hi Restora, please tell me when the phone app is out. (${SITE.url}/download)`)} target="_blank" rel="noopener" size="lg" variant="outline">
