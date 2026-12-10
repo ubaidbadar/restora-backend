@@ -84,19 +84,19 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Restora Print: the one thing to install, and where to get it */}
+      {/* Restora POS: native Windows app and its Store listing */}
       <section id="print" className="scroll-mt-20 bg-night text-white">
         <div className="mx-auto grid max-w-[76rem] items-center gap-14 px-5 py-24 sm:px-8 lg:grid-cols-[1fr_1fr] lg:py-32">
           <div>
-            <p className="text-sm font-semibold text-haldi">Restora Print for Windows · Free</p>
+            <p className="text-sm font-semibold text-haldi">Restora POS for Windows · Free</p>
             <h2 className="display mt-4 text-[clamp(2.6rem,6vw,4.75rem)]">The kitchen slip prints itself.</h2>
             <p className="mt-6 max-w-md text-lg text-moon">
-              Put Restora Print on the PC by your printers. Every order prints in the kitchen the moment it comes in, guest orders from the table too, even when the internet is down. Receipts carry your logo.
+              Run your restaurant from the native Restora POS app for Windows. Manage orders and print kitchen slips and branded receipts with built-in printing, without a separate print agent.
             </p>
             <div className="mt-9 flex flex-col gap-3 sm:flex-row sm:items-center">
-              <Button as="a" href={SITE.printAppUrl} size="lg" variant="paper">
+              <Button as="a" href={SITE.windowsAppUrl} size="lg" variant="paper">
                 <Download className="size-5" aria-hidden="true" />
-                Download for Windows
+                Get it from Microsoft Store
               </Button>
               <a href="/download#print" className="inline-flex min-h-14 items-center gap-2 px-2 font-semibold text-white hover:text-haldi">
                 How to set it up
