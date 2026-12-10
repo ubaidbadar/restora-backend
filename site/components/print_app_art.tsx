@@ -13,7 +13,7 @@ const PRINTERS = [
 ];
 
 /**
- * Restora Print at work: the app's small window on the counter PC, and the kitchen slip it just printed by itself.
+ * Restora POS built-in printing: an illustrative printer status panel and kitchen slip.
  * Drawn, not a screenshot, so it stays sharp at any size. Shown on Home and on the download page.
  */
 export default function PrintAppArt() {
@@ -42,7 +42,7 @@ export default function PrintAppArt() {
           <span className="grid size-7 place-items-center rounded-[7px] bg-indigo text-white">
             <RestoraSymbol className="size-[1.1rem]" />
           </span>
-          <span className="font-semibold">Restora Print</span>
+          <span className="font-semibold">Restora POS</span>
           <span className="ms-auto inline-flex items-center gap-1.5 rounded-full bg-leaf-soft px-2 py-0.5 text-[0.68rem] font-semibold text-leaf">
             <span className="size-1.5 rounded-full bg-leaf" />
             Connected
