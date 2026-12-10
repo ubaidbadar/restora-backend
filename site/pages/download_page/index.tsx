@@ -7,7 +7,9 @@ import WhatsappIcon from '../../icons/whatsapp_icon';
 import appLink from '../../utils/app_link';
 import whatsappLink from '../../utils/whatsapp_link';
 
-const PRINT_POINTS = [
+const WINDOWS_POINTS = [
+  'Manage orders, tables, payments and your restaurant directly from the Windows app',
+  'Built-in printing without a separate print agent',
   'Kitchen slips print the moment an order comes in, from the counter or from a guest at the table',
   'Orders taken on the PC while the internet is down still print',
   'Receipts carry your restaurant’s logo',
@@ -16,46 +18,46 @@ const PRINT_POINTS = [
 ];
 
 const STEPS = [
-  { title: 'Download and open it', text: 'On the PC at the counter or in the kitchen. Restora Print sits in the tray next to the clock.' },
-  { title: 'Connect it to your restaurant', text: 'Click Connect to Restora and sign in. It connects by itself. Or type the 6-digit code from Settings, then Printers.' },
+  { title: 'Install from Microsoft Store', text: 'Open the Microsoft Store listing, install Restora POS and launch it on your Windows PC.' },
+  { title: 'Sign in to Restora', text: 'Sign in with your Restora account and select your restaurant.' },
   { title: 'Choose your printers', text: 'Pick the printer for kitchen slips and the one for receipts. From then on, slips print by themselves.' },
 ];
 
 const DEVICES = [
-  { title: 'Laptop or computer', text: 'Open app.restora.live in Chrome, Edge or Safari. Best for the counter and the owner.', ready: true },
+  { title: 'Web browser', text: 'Open app.restora.live in Chrome, Edge or Safari. Best for the counter and the owner.', ready: true },
   { title: 'Tablet', text: 'The same web app, made for touch, with the menu and the order side by side.', ready: true },
   { title: 'Android and iPhone', text: 'The Restora app for waiters and managers on the floor, with offline orders and QR table scanning.', ready: false },
 ];
 
-/** Everything to download: Restora Print for the counter PC first (it is the one thing to install), then the apps. */
+/** Everything to download: Restora POS for the counter PC first (it is the one thing to install), then the apps. */
 export default function DownloadPage() {
   return (
     <>
       <PageIntro title="Download Restora.">
-        <p>Restora runs in any browser. Add Restora Print to the counter PC, and every kitchen slip prints by itself.</p>
+        <p>Install our native Windows POS app from Microsoft Store, or use Restora in your browser on any device.</p>
       </PageIntro>
 
-      {/* Restora Print for Windows */}
+      {/* Restora POS for Windows */}
       <section id="print" className="scroll-mt-24">
         <div className="mx-auto max-w-[76rem] px-5 sm:px-8">
           <div className="grid items-center gap-14 border-t-[3px] border-ink pt-14 pb-20 lg:grid-cols-[1.05fr_0.95fr] lg:pb-24">
             <div>
               <p className="text-sm font-semibold text-indigo">For Windows PCs · Free</p>
-              <h2 className="display mt-3 text-[clamp(2.6rem,6vw,4.25rem)]">Restora Print</h2>
-              <p className="mt-5 max-w-xl text-lg text-ink-2">A small app for the PC your printers are plugged into. Nobody has to press print: every order goes to the kitchen on its own.</p>
+              <h2 className="display mt-3 text-[clamp(2.6rem,6vw,4.25rem)]">Restora POS</h2>
+              <p className="mt-5 max-w-xl text-lg text-ink-2">Your complete restaurant POS in a native Windows app. Manage your counter, take orders and print kitchen slips and receipts without installing a separate print agent.</p>
               <ul className="mt-7 flex max-w-xl flex-col divide-y divide-rule border-y border-rule">
-                {PRINT_POINTS.map((point) => (
+                {WINDOWS_POINTS.map((point) => (
                   <li key={point} className="py-3 text-ink">
                     {point}
                   </li>
                 ))}
               </ul>
               <div className="mt-8 flex flex-col items-start gap-3">
-                <Button as="a" href={SITE.printAppUrl} size="lg" className="w-full sm:w-auto">
+                <Button as="a" href={SITE.windowsAppUrl} size="lg" className="w-full sm:w-auto">
                   <Download className="size-5" aria-hidden="true" />
-                  Download for Windows
+                  Get it from Microsoft Store
                 </Button>
-                <p className="text-sm text-ink-3">Windows 10 or 11 · about 10 MB · restora-pc-agent.exe</p>
+                <p className="text-sm text-ink-3">Native Windows app · Microsoft Store</p>
               </div>
             </div>
             <PrintAppArt />
@@ -79,9 +81,8 @@ export default function DownloadPage() {
           <div className="mt-12 flex max-w-3xl gap-3 rounded-panel bg-canvas p-5 text-ink-2 sm:p-6">
             <ShieldCheck className="mt-0.5 size-5 shrink-0 text-ink" aria-hidden="true" />
             <p>
-              <span className="font-semibold text-ink">If Windows says it protected your PC,</span> click <span className="font-semibold text-ink">More info</span>, then{' '}
-              <span className="font-semibold text-ink">Run anyway</span>. Windows shows this for new apps it has not seen often. Stuck?{' '}
-              <a href={whatsappLink(`Hi Restora, I need help setting up Restora Print. (${SITE.url}/download)`)} target="_blank" rel="noopener" className="font-semibold text-indigo underline decoration-2 underline-offset-4">
+              <span className="font-semibold text-ink">Install directly from Microsoft Store.</span> Need help getting started or choosing printers?{' '}
+              <a href={whatsappLink(`Hi Restora, I need help setting up Restora POS. (${SITE.url}/download)`)} target="_blank" rel="noopener" className="font-semibold text-indigo underline decoration-2 underline-offset-4">
                 We set it up with you on WhatsApp
               </a>
               .
@@ -92,7 +93,7 @@ export default function DownloadPage() {
 
       {/* The app itself */}
       <section className="mx-auto max-w-[76rem] px-5 py-20 sm:px-8 lg:py-24">
-        <h2 className="display max-w-3xl text-[clamp(2.2rem,5vw,3.5rem)]">The app, on the devices you have.</h2>
+        <h2 className="display max-w-3xl text-[clamp(2.2rem,5vw,3.5rem)]">Other ways to use Restora.</h2>
         <div className="mt-12 grid gap-x-12 gap-y-10 md:grid-cols-3">
           {DEVICES.map((device) => (
             <div key={device.title} className="border-t-[3px] border-ink pt-5">
@@ -103,7 +104,7 @@ export default function DownloadPage() {
           ))}
         </div>
         <div className="mt-14 flex flex-col gap-3 sm:flex-row">
-          <Button as="a" href={appLink('/signup', 'download')} size="lg">
+          <Button as="a" href={appLink('/', 'download')} size="lg">
             Open Restora in your browser
           </Button>
           <Button as="a" href={whatsappLink(`Hi Restora, please tell me when the phone app is out. (${SITE.url}/download)`)} target="_blank" rel="noopener" size="lg" variant="outline">
