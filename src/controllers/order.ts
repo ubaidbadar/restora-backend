@@ -10,7 +10,7 @@ import { toObjectId } from '../utils/auth_users';
 import Customer from '../models/customer';
 import WhatsAppConnection from '../models/whatsapp_connection';
 import DailyCounter from '../models/daily_counter';
-import Settings from '../models/settings';
+import type { Workplace } from '../utils/workplace';
 import Table from '../models/table';
 import logAudit, { auditActor, withPerson } from '../utils/audit';
 import dayKey from '../utils/day_key';
@@ -44,10 +44,9 @@ function scopedOrderId(c: Context, id: string | import('mongoose').Types.ObjectI
 }
 
 
-async function taxRateFor(method: PaymentMethod | undefined): Promise<number> {
-  if (!method) return 0;
-  const settings = await Settings.findOne({});
-  return settings?.taxByPaymentMethod?.[method] ?? 0;
+function taxRateFor(c: Context, method: PaymentMethod | undefined): number {
+  const workplace = c.get('workplace') as Workplace | undefined;
+  return method ? (workplace?.settings?.taxByPaymentMethod?.[method] ?? 0) : 0;
 }
 
 /**
@@ -512,7 +511,7 @@ export async function createOrder(c: Context) {
 
   // 4. Totals. Tax is added once a payment method is known.
   const paymentMethod: PaymentMethod | undefined = body.paymentStatus === 'unpaid' ? undefined : body.paymentMethod;
-  const taxRate = await taxRateFor(paymentMethod);
+  const taxRate = taxRateFor(c, paymentMethod);
   const deliveryFee = body.type === 'delivery' ? body.deliveryFee || 0 : 0;
   const serviceChargeType = body.type === 'dine_in' ? body.serviceChargeType || undefined : undefined;
   const serviceChargeValue = serviceChargeType ? (body.serviceChargeValue ?? 0) : 0;
@@ -710,7 +709,7 @@ export async function recordPayment(c: Context) {
     return c.json({ message: 'You cannot give discounts' }, 403);
   }
 
-  const taxRate = await taxRateFor(paymentMethod);
+  const taxRate = taxRateFor(c, paymentMethod);
   const appliedDelivery = order.type === 'delivery' ? (deliveryFee ?? order.deliveryFee) : 0;
   const totals = calcTotals(order.items, discount ?? order.discount, taxRate, appliedDelivery, order.type === 'dine_in' ? order.serviceChargeType : undefined, order.serviceChargeValue ?? 0);
 

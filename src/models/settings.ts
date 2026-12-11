@@ -1,7 +1,8 @@
-import mongoose, { Schema, type Document, type Model } from 'mongoose';
+import mongoose, { Schema, type Model } from 'mongoose';
 import type { PaymentMethod } from '../constants/payment_methods';
 import type { TemplateKey } from '../constants/template_keys';
 import tenantPlugin from './plugins/tenant_plugin';
+import type { StoredRestaurantSettings } from './restaurant';
 
 export interface ISettings {
   _id?: string;
@@ -81,5 +82,19 @@ SettingsSchema.plugin(tenantPlugin);
 
 const Settings: Model<ISettings> =
   mongoose.models.Settings || mongoose.model<ISettings>('Settings', SettingsSchema);
+
+// Existing restaurants keep their legacy settings until the first write to the restaurant document.
+export function restaurantSettingsSnapshot(saved?: Partial<StoredRestaurantSettings>): StoredRestaurantSettings {
+  const defaults = new Settings();
+  return {
+    onboarded: saved?.onboarded ?? false,
+    taxSet: saved?.taxSet ?? false,
+    taxByPaymentMethod: { ...defaults.taxByPaymentMethod!, ...saved?.taxByPaymentMethod },
+    whatsappTemplates: { ...defaults.whatsappTemplates!, ...saved?.whatsappTemplates },
+    receipt: { showVerificationQr: false, ...saved?.receipt },
+    appearance: { theme: 'indigo', mode: 'light', sidebar: 'plain', ...saved?.appearance },
+    ...(saved?.updatedAt && { updatedAt: new Date(saved.updatedAt).toISOString() }),
+  };
+}
 
 export default Settings;
