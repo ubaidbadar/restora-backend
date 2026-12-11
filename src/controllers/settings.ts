@@ -1,75 +1,65 @@
 import type { Context } from 'hono';
-import Settings from '../models/settings';
+import type { PipelineStage } from 'mongoose';
+import type { z } from 'zod';
+import { restaurantSettingsSnapshot } from '../models/settings';
 import Restaurant from '../models/restaurant';
-import logAudit from '../utils/audit';
+import logAudit, { auditActor } from '../utils/audit';
+import httpError from '../utils/http_error';
 import storeImage from '../utils/store_image';
+import type { Workplace } from '../utils/workplace';
 import { runWithoutTenant } from '../middlewares/tenant_context';
 import { uploadToCloudflare, IMAGE_TYPES, MAX_IMAGE_BYTES } from '../services/cloudflare_storage';
+import type { settingsUpdateSchema } from '../validations/settings';
 
-/** This restaurant's settings, created from the restaurant on first read. */
-async function loadSettings(c: Context) {
-  const existing = await Settings.findOne({});
-  if (existing) return existing;
-  const restaurant = await runWithoutTenant(() => Restaurant.findById(c.get('restaurantId')));
-  return Settings.create({
-    restaurantName: restaurant?.name || 'Restaurant',
-    logo: restaurant?.logo,
-    onboarded: false,
-    taxSet: false,
-  });
+type SettingsUpdate = z.infer<typeof settingsUpdateSchema>;
+
+export function getSettings(c: Context) {
+  const { restaurant, settings } = c.get('workplace') as Workplace;
+  return c.json({ ...restaurantSettingsSnapshot(settings), restaurantName: restaurant.name, logo: restaurant.logo });
 }
 
-export async function getSettings(c: Context) {
-  return c.json(await loadSettings(c));
+async function saveSettings(c: Context, { restaurantName, logo, ...groups }: SettingsUpdate) {
+  const workplace = c.get('workplace') as Workplace;
+  const updatedAt = new Date().toISOString();
+  const taxSet = Object.keys(groups.taxByPaymentMethod ?? {}).length > 0;
+  // Seed a legacy record only if no concurrent request has already saved it on the restaurant.
+  const pipeline: PipelineStage[] = [{
+    $set: {
+      ...(restaurantName !== undefined && { name: { $literal: restaurantName } }),
+      ...(logo !== undefined && { logo: logo === null ? '$$REMOVE' : { $literal: logo } }),
+      settings: {
+        $mergeObjects: [
+          { $ifNull: ['$settings', { $literal: restaurantSettingsSnapshot(workplace.settings) }] },
+          { updatedAt, ...(taxSet && { taxSet: true }) },
+        ],
+      },
+    },
+  }];
+
+  const changes: Record<string, unknown> = {};
+  for (const [group, values] of Object.entries(groups)) {
+    for (const [key, value] of Object.entries(values ?? {})) {
+      changes[`settings.${group}.${key}`] = group === 'receipt' && value === '' ? '$$REMOVE' : { $literal: value };
+    }
+  }
+  if (Object.keys(changes).length) pipeline.push({ $set: changes });
+
+  const saved = await runWithoutTenant(() => Restaurant.findOneAndUpdate(
+    { _id: workplace.restaurant._id, status: 'active' },
+    pipeline,
+    { new: true, updatePipeline: true, projection: { name: 1, logo: 1, settings: 1 } },
+  ));
+  if (!saved) throw httpError(404, 'Restaurant not found');
+
+  return { ...saved.settings!, restaurantName: saved.name, logo: saved.logo };
 }
 
 export async function updateSettings(c: Context) {
-  const body = c.get('validatedJson') as {
-    restaurantName?: string;
-    logo?: string | null;
-    taxByPaymentMethod?: Record<string, number>;
-    whatsappTemplates?: Record<string, string>;
-    receipt?: { ntn?: string; strn?: string; footer?: string; showVerificationQr?: boolean };
-    appearance?: Record<string, string>;
-  };
-
-  const settings = await loadSettings(c);
+  const body = c.get('validatedJson') as SettingsUpdate;
   const logo = await storeImage(c, body.logo, 'logos');
-
-  if (body.restaurantName) settings.restaurantName = body.restaurantName;
-  if (logo !== undefined) settings.logo = logo ?? undefined;
-  // Partial updates change only the keys sent; the other rates and templates stay as they were.
-  for (const [method, rate] of Object.entries(body.taxByPaymentMethod ?? {})) {
-    settings.set(`taxByPaymentMethod.${method}`, rate);
-  }
-  if (body.taxByPaymentMethod && Object.keys(body.taxByPaymentMethod).length > 0) settings.taxSet = true;
-  for (const [key, text] of Object.entries(body.whatsappTemplates ?? {})) {
-    settings.set(`whatsappTemplates.${key}`, text);
-  }
-  for (const [key, text] of Object.entries(body.receipt ?? {})) {
-    settings.set(`receipt.${key}`, typeof text === 'boolean' ? text : text || undefined);
-  }
-  for (const [key, value] of Object.entries(body.appearance ?? {})) {
-    settings.set(`appearance.${key}`, value);
-  }
-  settings.updatedAt = new Date().toISOString();
-  await settings.save();
-
-  if (body.restaurantName || logo !== undefined) {
-    const updates: Record<string, unknown> = {};
-    if (body.restaurantName) updates.name = body.restaurantName;
-    if (logo !== undefined) updates.logo = logo ?? undefined;
-    await runWithoutTenant(() => Restaurant.findByIdAndUpdate(c.get('restaurantId'), { $set: updates }));
-  }
-
-  const user = c.get('user');
-  await logAudit({
-    action: 'settings.updated',
-    actor: { userId: user?.id, name: user?.name, via: 'web' },
-    target: { type: 'settings' },
-  });
-
-  return c.json(settings.toJSON());
+  const saved = await saveSettings(c, { ...body, logo });
+  await logAudit({ action: 'settings.updated', actor: auditActor(c), target: { type: 'settings' } });
+  return c.json(saved);
 }
 
 export async function uploadLogo(c: Context) {
@@ -96,16 +86,10 @@ export async function uploadLogo(c: Context) {
     logoUrl = await storeImage(c, json.dataUrl, 'logos');
   }
 
-  const settings = await loadSettings(c);
-  settings.logo = logoUrl ?? undefined;
-  settings.updatedAt = new Date().toISOString();
-  await settings.save();
-  await runWithoutTenant(() => Restaurant.findByIdAndUpdate(c.get('restaurantId'), { $set: { logo: logoUrl } }));
-
-  const user = c.get('user');
+  await saveSettings(c, { logo: logoUrl });
   await logAudit({
     action: 'settings.logo_uploaded',
-    actor: { userId: user?.id, name: user?.name, via: 'web' },
+    actor: auditActor(c),
     target: { type: 'settings', label: logoUrl ?? undefined },
   });
 
