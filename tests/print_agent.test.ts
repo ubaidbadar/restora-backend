@@ -109,8 +109,6 @@ describe('Print agents', () => {
   it('does not send new jobs to a configured legacy PC agent', async () => {
     const legacy = (await post('/api/v1/print-agents', { name: 'Old PC' })).body;
     const paired = (await post('/api/v1/print-agent/pair', { code: legacy.pairing.code, printers: ['Old Printer'] }, 'POST', { Cookie: '' })).body;
-    const result = await app.request('/api/v1/print-jobs/status?ids=' + queued.body.jobIds.join(','), { headers });
-    expect(await result.json()).toEqual({ status: 'submitted' });
     await post(`/api/v1/print-agents/${legacy._id}/printers/Old%20Printer`, { label: 'Old printer', prints: ['receipt'], categoryIds: [], width: 48, copies: 1 }, 'PATCH');
     // This order contains only drinks: no kitchen job; only the desktop receipt should be queued.
     const order = (await placeOrder([{ itemId: coke._id, qty: 1 }])).body;
