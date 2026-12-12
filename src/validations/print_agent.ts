@@ -41,4 +41,5 @@ export const printJobResultSchema = z.object({
 export const printJobCreateSchema = z.object({
   orderId: z.string().min(1),
   kind: z.enum(['kitchen', 'receipt']),
+  layout: z.enum(['light', 'professional']).optional(),
 });
