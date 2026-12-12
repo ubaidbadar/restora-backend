@@ -6,6 +6,7 @@ import { printJobCreateSchema } from '../validations/print_agent';
 
 const printJobRouter = new Hono();
 
+printJobRouter.get('/status', requireMember, printJobController.status);
 printJobRouter.post('/', requireMember, validateBody(printJobCreateSchema), printJobController.create);
 
 export default printJobRouter;

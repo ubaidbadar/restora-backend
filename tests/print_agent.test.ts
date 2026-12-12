@@ -1,3 +1,4 @@
+import PrintAgent from '../src/models/print_agent';
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import mongoose from 'mongoose';
@@ -118,6 +119,8 @@ describe('Print agents', () => {
     const jobs = (await agentGet('/jobs')).body;
     expect(jobs).toHaveLength(1);
     await app.request(`/api/v1/print-agent/jobs/${jobs[0]._id}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ status: 'printed' }) });
+    const result = await app.request('/api/v1/print-jobs/status?ids=' + queued.body.jobIds.join(','), { headers });
+    expect(await result.json()).toEqual({ status: 'submitted' });
     await post(`/api/v1/print-agents/${legacy._id}`, {}, 'DELETE');
   });
 
@@ -147,13 +150,19 @@ describe('Print agents', () => {
 
   it('reprints a receipt on request, and says when no printer is set up', async () => {
     const order = (await placeOrder([{ itemId: coke._id, qty: 1 }])).body;
+    await PrintAgent.updateOne({ _id: agent._id }, { $set: { lastSeenAt: new Date(Date.now() - 120_000).toISOString() } });
+    expect((await post('/api/v1/print-jobs', { orderId: order._id, kind: 'receipt' })).status).toBe(409);
+    await agentGet('/jobs');
     const queued = await post('/api/v1/print-jobs', { orderId: order._id, kind: 'receipt' });
     expect(queued.status).toBe(201);
-    const again = await post('/api/v1/print-jobs', { orderId: order._id, kind: 'receipt' });
+    const check = await app.request('/api/v1/print-jobs/status?ids=' + queued.body.jobIds.join(','), { headers });
+    expect(await check.json()).toEqual({ status: 'pending' });
+    const again = await post('/api/v1/print-jobs', { orderId: order._id, kind: 'receipt', layout: 'professional' });
     expect(again.body.queued).toBe(1);
 
     const jobs = (await agentGet('/jobs')).body.filter((j: Json) => j.kind === 'receipt');
     expect(jobs).toHaveLength(2);
+    expect(jobs.some((j: Json) => j.header.layout === 'professional')).toBe(true);
     expect(jobs[0].header.restaurant).toBe('Print House');
     // The agent prints a slip once per key, so each reprint has its own.
     expect(new Set(jobs.map((j: Json) => j.orderKey)).size).toBe(2);

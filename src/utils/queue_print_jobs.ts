@@ -18,13 +18,15 @@ export default async function queuePrintJobs(
   kind: 'kitchen' | 'receipt',
   header: Record<string, unknown>,
   auto: boolean,
-  change?: { items: IOrder['items']; label: string; key: string }
+  change?: { items: IOrder['items']; label: string; key: string },
+  jobIds?: string[]
 ) {
   const lines = change?.items ?? order.items;
   if (!lines.length) return 0;
   const itemIds = lines.map((item) => toObjectId(item.itemId)).filter((id) => id !== null);
   const agents = await PrintAgent.aggregate<{ _id: unknown; printers: IPrinter[]; dishes: { _id: unknown; categoryId: string }[] }>([
-    { $match: { branchId: order.branchId, client: 'desktop', lastSeenAt: { $exists: true } } },
+    { $match: { branchId: order.branchId, client: 'desktop', // Automatic kitchen slips retain offline delivery. Manual jobs need a recent heartbeat.
+      lastSeenAt: auto ? { $exists: true } : { $gte: new Date(Date.now() - 60_000).toISOString() } } },
     { $lookup: { from: MenuItem.collection.collectionName, pipeline: [{ $match: { restaurantId: getTenantId(), _id: { $in: itemIds } } }, { $project: { categoryId: 1 } }], as: 'dishes' } },
   ]);
 
@@ -68,8 +70,10 @@ export default async function queuePrintJobs(
   // ordered: false, so the slips already made (duplicate autoKey) are skipped and the rest are still queued.
   try {
     const saved = await PrintJob.insertMany(jobs, { ordered: false });
+    jobIds?.push(...saved.map(job => String(job._id)));
     return saved.length;
   } catch (err) {
+    if (!auto) throw err; // A partial manual insert must never trigger a second browser print.
     const written = (err as { insertedDocs?: unknown[] }).insertedDocs;
     if ((err as { code?: number }).code === 11000 || written) return written?.length ?? 0;
     throw err;

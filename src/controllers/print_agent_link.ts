@@ -75,7 +75,10 @@ export async function pendingJobs(c: Context) {
   // Do not hand jobs to the discontinued standalone agent, including pre-cutover jobs.
   if (agent.client !== 'desktop') return c.json([]);
   c.header(PRINTER_REVISION, printerRevision(agent.printers));
-  const jobs = await PrintJob.find({ agentId: String(agent._id), status: 'pending' }).sort({ createdAt: 1 }).limit(20);
+  const jobs = await PrintJob.find({ agentId: String(agent._id), status: 'pending',
+    // Manual slips may have been reprinted locally after an interrupted connection.
+    $or: [{ autoKey: { $exists: true } }, { createdAt: { $gte: new Date(Date.now() - 60_000) } }],
+  }).sort({ createdAt: 1 }).limit(20);
   // The agent prints a slip once per orderKey, kind and printer. A reprint (no autoKey) gets a key of its own, so it prints every time it is asked for.
   return c.json(jobs.map((job) => ({ _id: String(job._id), printer: job.printer, kind: job.kind, orderKey: job.autoKey ? job.orderKey : `${job.orderKey}~${job._id}`, width: job.width, copies: job.copies, order: job.order, header: job.header })));
 }
