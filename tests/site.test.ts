@@ -3,6 +3,10 @@ import { MongoMemoryServer } from 'mongodb-memory-server';
 import mongoose from 'mongoose';
 import { app } from '../index';
 import Table from '../src/models/table';
+import Order from '../src/models/order';
+import Branch from '../src/models/branch';
+import Restaurant from '../src/models/restaurant';
+import upgradeInvoiceCodes from '../src/workers/invoice_codes';
 import upgradeTableCodes from '../src/workers/table_codes';
 import upgradePhotoSizes from '../src/workers/photo_sizes';
 import MenuItem from '../src/models/menu_item';
@@ -52,6 +56,39 @@ async function owner(email = 'site-owner@test.com') {
 }
 
 describe('Site', () => {
+  it('verifies only a single invoice, excludes customer details and reflects cancellation', async () => {
+    const restaurant = await Restaurant.create({ name: 'Verification Kitchen' });
+    const branch = await Branch.create({ name: 'Verification Branch', restaurantId: String(restaurant._id) });
+    const order = await Order.create({
+      restaurantId: String(restaurant._id), branchId: String(branch._id), dailyToken: 7, dayKey: '2026-12-07',
+      type: 'delivery', status: 'completed', paymentStatus: 'paid', paymentMethod: 'cash',
+      items: [{ itemId: 'fixture', name: 'Verification Karahi', qty: 2, price: 500, note: 'private kitchen note' }],
+      subtotal: 1000, total: 1000, customer: { name: 'Private customer', phone: '03001234567' },
+      address: 'Private delivery address', takenBy: 'Private staff',
+    });
+    const code = order.verificationCode!;
+    expect(code).toMatch(/^[A-Za-z0-9_-]{22}$/);
+    const response = await app.request('/v/' + code);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(response.headers.get('referrer-policy')).toBe('no-referrer');
+    const body = await response.text();
+    expect(body).toContain('Verification Kitchen');
+    expect(body).toContain('Verification Karahi');
+    expect(body).toContain('Rs 1,000');
+    expect(body).toContain('Paid');
+    for (const secret of ['Private customer', '03001234567', 'private kitchen note', 'Private delivery address', 'Private staff', String(order._id)]) expect(body).not.toContain(secret);
+    expect((await app.request('/v/' + 'x'.repeat(22))).status).toBe(404);
+    expect((await app.request('/v/' + String(order._id))).status).toBe(404);
+    await Order.updateOne({ _id: order._id }, { $set: { status: 'cancelled' } });
+    expect(await (await app.request('/v/' + code)).text()).toContain('Cancelled invoice');
+    await Order.collection.updateOne({ _id: new mongoose.Types.ObjectId(String(order._id)) }, { $unset: { verificationCode: '' } });
+    await upgradeInvoiceCodes();
+    const upgraded = await Order.findById(order._id);
+    expect(upgraded?.verificationCode).toMatch(/^[A-Za-z0-9_-]{22}$/);
+    await upgradeInvoiceCodes();
+    expect((await Order.findById(order._id))?.verificationCode).toBe(upgraded?.verificationCode);
+  });
   it('serves every marketing page as HTML with its own title, and no script', async () => {
     for (const [path, title] of [
       ['/', 'Restora: Orders, tables and khata for your restaurant'],

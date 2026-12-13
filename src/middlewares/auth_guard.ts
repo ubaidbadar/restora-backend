@@ -54,7 +54,12 @@ export async function authGuard(c: Context, next: Next) {
   const calls = c.req.method === 'GET' && path === '/api/v1/me';
 
   // 1. Someone's own sign-in (Better Auth cookie). The restaurant and branch come from the session, never from the request.
-  const signedIn = await auth.api.getSession({ headers: c.req.raw.headers }).catch(() => null);
+  // A database/auth outage is not evidence that the customer signed out.
+  // Forward refresh cookies from Better Auth, otherwise the browser retains its old expiry.
+  const sessionResult = await auth.api.getSession({ headers: c.req.raw.headers, returnHeaders: true }).catch(() => undefined);
+  if (!sessionResult) return c.json({ code: 'auth_unavailable', message: 'Sign-in verification is temporarily unavailable. Try again.' }, 503);
+  for (const cookie of sessionResult.headers.getSetCookie()) c.header('Set-Cookie', cookie, { append: true });
+  const signedIn = sessionResult.response;
   if (signedIn?.user) {
     const { user, session } = signedIn;
     c.set('user', { id: user.id, name: user.name, email: user.email, image: user.image });

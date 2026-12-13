@@ -36,7 +36,7 @@ beforeAll(async () => {
   branchId = ((await (await app.request('/api/v1/branches', { headers })).json()) as Json[])[0]._id;
   categoryId = ((await post('/api/v1/menu/categories', { name: 'Deals' })).body as Json)._id;
   karahi = (await post('/api/v1/menu/items', { categoryId, name: 'Chicken Karahi', sizes: [{ name: 'Half', price: 1400 }, { name: 'Full', price: 2600 }] })).body;
-  naan = (await post('/api/v1/menu/items', { categoryId, name: 'Naan', sizes: [{ price: 40 }], hidden: true })).body;
+  naan = (await post('/api/v1/menu/items', { categoryId, name: 'Naan', sizes: [{ price: 40 }] })).body;
   drinks = (await post('/api/v1/menu/addon-groups', { name: 'Drink', min: 1, max: 1, options: [{ name: 'Coke', price: 0 }, { name: 'Sprite', price: 0 }] })).body;
 });
 
@@ -143,13 +143,103 @@ describe('Deals', () => {
     await post(`/api/v1/menu/items/${deal._id}`, { from: '', to: '' }, 'PATCH');
   });
 
+  it('saves category and dish priorities through add/edit payloads and keeps every menu in the same order', async () => {
+    const drinksCategory = (await post('/api/v1/menu/categories', { name: 'Drinks', priority: 1 })).body;
+    expect(drinksCategory.sortOrder).toBe(0);
+    expect(drinksCategory.categories.map((category: Json) => category.name)).toEqual(['Drinks', 'Deals']);
+
+    const tea = (await post('/api/v1/menu/items', {
+      categoryId: drinksCategory._id,
+      name: 'Tea',
+      priority: 1,
+      sizes: [{ price: 100 }],
+    })).body;
+    const coffee = (await post('/api/v1/menu/items', {
+      categoryId: drinksCategory._id,
+      name: 'Coffee',
+      priority: 1,
+      sizes: [{ price: 120 }],
+    })).body;
+    const lassi = (await post('/api/v1/menu/items', {
+      categoryId: drinksCategory._id,
+      name: 'Lassi',
+      priority: 2,
+      sizes: [{ price: 150 }],
+    })).body;
+
+    expect(tea.sortOrder).toBe(0);
+    expect(coffee.items.filter((item: Json) => item.categoryId === drinksCategory._id).map((item: Json) => item.name)).toEqual(['Coffee', 'Tea']);
+    expect(lassi.items.filter((item: Json) => item.categoryId === drinksCategory._id).map((item: Json) => item.name)).toEqual(['Coffee', 'Lassi', 'Tea']);
+
+    const movedDish = await post(`/api/v1/menu/items/${coffee._id}`, { priority: 3 }, 'PATCH');
+    expect(movedDish.status).toBe(200);
+    expect(movedDish.body.items.filter((item: Json) => item.categoryId === drinksCategory._id).map((item: Json) => item.name)).toEqual(['Lassi', 'Tea', 'Coffee']);
+    expect(movedDish.body.items.filter((item: Json) => item.categoryId === drinksCategory._id).map((item: Json) => item.sortOrder)).toEqual([0, 1, 2]);
+
+    const juice = (await post('/api/v1/menu/items', {
+      categoryId: drinksCategory._id,
+      name: 'Juice',
+      priority: 2,
+      sizes: [{ price: 180 }],
+    })).body;
+    expect(juice.items.filter((item: Json) => item.categoryId === drinksCategory._id).map((item: Json) => item.name)).toEqual(['Lassi', 'Juice', 'Tea', 'Coffee']);
+
+    const snacksCategory = (await post('/api/v1/menu/categories', { name: 'Snacks', priority: 2 })).body;
+    await post('/api/v1/menu/items', {
+      categoryId: snacksCategory._id,
+      name: 'Samosa',
+      priority: 1,
+      sizes: [{ price: 50 }],
+    });
+    const movedToSnacks = await post(`/api/v1/menu/items/${juice._id}`, { categoryId: snacksCategory._id, priority: 1 }, 'PATCH');
+    expect(movedToSnacks.status).toBe(200);
+    expect(movedToSnacks.body.items.filter((item: Json) => item.categoryId === snacksCategory._id).map((item: Json) => item.name)).toEqual(['Juice', 'Samosa']);
+    expect(movedToSnacks.body.items.filter((item: Json) => item.categoryId === drinksCategory._id).map((item: Json) => item.name)).toEqual(['Lassi', 'Tea', 'Coffee']);
+
+    const movedCategory = await post(`/api/v1/menu/categories/${drinksCategory._id}`, { name: 'Drinks', priority: 3 }, 'PATCH');
+    expect(movedCategory.status).toBe(200);
+    expect(movedCategory.body.categories.map((category: Json) => category.name)).toEqual(['Snacks', 'Deals', 'Drinks']);
+    expect(movedCategory.body.categories.map((category: Json) => category.sortOrder)).toEqual([0, 1, 2]);
+
+    const staffMenu = await app.request('/api/v1/menu', { headers });
+    const staffData = (await staffMenu.json()) as Json;
+    expect(staffData.categories.map((category: Json) => category.name)).toEqual(['Snacks', 'Deals', 'Drinks']);
+    expect(staffData.items.filter((item: Json) => item.categoryId === drinksCategory._id).map((item: Json) => item.name)).toEqual(['Lassi', 'Tea', 'Coffee']);
+
+    await post('/api/v1/tables', { branchId, name: 'Priority Table', section: 'Hall', seats: 2 });
+    const table = await Table.findOne({ name: 'Priority Table' });
+    const publicMenu = (await (await app.request(`/api/v1/public/t/${table!.qrCode}`)).json()) as Json;
+    expect(publicMenu.categories.map((category: Json) => category.name)).toEqual(['Snacks', 'Deals', 'Drinks']);
+    expect(publicMenu.items.filter((item: Json) => item.categoryId === snacksCategory._id).map((item: Json) => item.name)).toEqual(['Juice', 'Samosa']);
+  });
+
   it('keeps a dish that is in a deal from being deleted', async () => {
     const res = await app.request(`/api/v1/menu/items/${naan._id}`, { method: 'DELETE', headers });
     expect(res.status).toBe(400);
     expect(((await res.json()) as Json).message).toBe('Take it out of "Deal 1" first');
   });
 
-  it('shows guests what is in a deal, even a hidden dish, and takes their order', async () => {
+  it('refuses deals with hidden component dishes in staff, WhatsApp and guest ordering', async () => {
+    await post(`/api/v1/menu/items/${naan._id}`, { hidden: true }, 'PATCH');
+    const staffOrder = await order([{ itemId: deal._id, qty: 1, addonIds: [drinks.options[0]._id] }]);
+    expect(staffOrder.status).toBe(400);
+    expect(staffOrder.body.message).toBe('A dish in "Deal 1" is no longer on the menu');
+
+    await post('/api/v1/tables', { branchId, name: 'Hidden deal table', section: 'Hall', seats: 2 });
+    const table = await Table.findOne({ name: 'Hidden deal table' });
+    const menu = (await (await app.request(`/api/v1/public/t/${table!.qrCode}`)).json()) as Json;
+    expect(menu.items.some((item: Json) => item._id === deal._id)).toBe(false);
+
+    const guestOrder = await app.request(`/api/v1/public/t/${table!.qrCode}/order`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ items: [{ itemId: deal._id, qty: 1, addonIds: [drinks.options[0]._id] }] }),
+    });
+    expect(guestOrder.status).toBe(400);
+    await post(`/api/v1/menu/items/${naan._id}`, { hidden: false }, 'PATCH');
+  });
+
+  it('shows guests what is in a deal and takes their order when every component is visible', async () => {
     await post('/api/v1/tables', { branchId, name: 'T1', section: 'Hall', seats: 4 });
     const table = await Table.findOne({ name: 'T1' });
     const menu = (await (await app.request(`/api/v1/public/t/${table!.qrCode}`)).json()) as Json;

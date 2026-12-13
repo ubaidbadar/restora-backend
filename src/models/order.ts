@@ -1,5 +1,6 @@
 import mongoose, { Schema, type Document, type Model } from 'mongoose';
 import tenantPlugin from './plugins/tenant_plugin';
+import randomToken from '../utils/random_token';
 import ORDER_STATUSES, { type OrderStatus } from '../constants/order_status';
 import CANCEL_REASONS, { type CancelReason } from '../constants/cancel_reasons';
 import type { IAuditEntry } from './audit_entry';
@@ -15,14 +16,19 @@ export interface IOrderItem {
   /** For a deal: the dishes in it, per one deal, as they were when ordered (for the kitchen and the receipt). */
   includes?: { name: string; sizeName?: string; qty: number }[];
   note?: string;
+  /** Menu price per unit when this order was saved; optional for orders created before price overrides existed. */
+  menuPrice?: number;
+  /** Whether staff explicitly set a custom price for this order line. */
+  priceOverridden?: boolean;
+  /** Final per-unit price charged for this order line. */
   price: number;
   qty: number;
 }
 
 export interface IOrderCustomer {
-  _id: string;
+  _id?: string;
   name: string;
-  phone: string;
+  phone?: string;
 }
 
 /** Who cancelled the order, when and why. Older cancellations have no reason. */
@@ -37,6 +43,8 @@ export interface IOrder {
   _id?: string;
   restaurantId?: string;
   dailyToken: number;
+  /** Public, unguessable reference for the customer invoice (not an authentication credential). */
+  verificationCode?: string;
   branchId: string;
   customerId?: string;
   /** Immutable WhatsApp recipient/number used for the order's invoice. */
@@ -51,9 +59,16 @@ export interface IOrder {
   taxRate: number;
   tax: number;
   deliveryFee: number;
+  /** Dine-in service charge configuration and applied amount. */
+  serviceChargeType?: 'percentage' | 'fixed';
+  serviceChargeValue?: number;
+  serviceCharge: number;
   total: number;
   paymentMethod?: 'cash' | 'card' | 'jazzcash' | 'easypaisa' | 'bank';
   paymentStatus: 'paid' | 'unpaid' | 'khata';
+  /** Stable identity of a payment submission, used to reconcile a lost response. */
+  paymentRequestId?: string;
+  paymentRequestFingerprint?: string;
   tableId?: string;
   tableName?: string;
   area?: string;
@@ -86,7 +101,9 @@ const OrderItemSchema = new Schema(
     addons: [{ name: { type: String }, price: { type: Number } }],
     includes: { type: [{ _id: false, name: { type: String }, sizeName: { type: String }, qty: { type: Number } }], default: undefined },
     note: { type: String },
-    price: { type: Number, required: true },
+    menuPrice: { type: Number, min: 0 },
+    priceOverridden: { type: Boolean, default: false },
+    price: { type: Number, required: true, min: 0 },
     qty: { type: Number, required: true, min: 1 },
   },
   { _id: false }
@@ -94,9 +111,9 @@ const OrderItemSchema = new Schema(
 
 const OrderCustomerSchema = new Schema(
   {
-    _id: { type: String, required: true },
+    _id: { type: String },
     name: { type: String, required: true },
-    phone: { type: String, required: true },
+    phone: { type: String },
   },
   { _id: false }
 );
@@ -114,6 +131,7 @@ const OrderCancellationSchema = new Schema(
 const OrderSchema = new Schema<IOrder>(
   {
     dailyToken: { type: Number, required: true },
+    verificationCode: { type: String, immutable: true },
     branchId: { type: String, required: true, index: true },
     customerId: { type: String, index: true },
     whatsappPhone: { type: String, index: true },
@@ -132,9 +150,14 @@ const OrderSchema = new Schema<IOrder>(
     taxRate: { type: Number, required: true, default: 0 },
     tax: { type: Number, required: true, default: 0 },
     deliveryFee: { type: Number, required: true, default: 0 },
+    serviceChargeType: { type: String, enum: ['percentage', 'fixed'] },
+    serviceChargeValue: { type: Number, min: 0 },
+    serviceCharge: { type: Number, required: true, default: 0 },
     total: { type: Number, required: true, default: 0 },
     paymentMethod: { type: String, enum: ['cash', 'card', 'jazzcash', 'easypaisa', 'bank'] },
     paymentStatus: { type: String, enum: ['paid', 'unpaid', 'khata'], default: 'unpaid', index: true },
+    paymentRequestId: { type: String },
+    paymentRequestFingerprint: { type: String },
     tableId: { type: String },
     tableName: { type: String },
     area: { type: String },
@@ -169,6 +192,10 @@ const OrderSchema = new Schema<IOrder>(
 );
 
 OrderSchema.plugin(tenantPlugin);
+OrderSchema.pre('validate', function () {
+  if (this.isNew && !this.verificationCode) this.verificationCode = randomToken(16);
+});
+OrderSchema.index({ verificationCode: 1 }, { unique: true, partialFilterExpression: { verificationCode: { $type: 'string' } } });
 // Live updates on a standalone MongoDB read what changed lately (services/order_events).
 OrderSchema.index({ updatedAt: 1 });
 OrderSchema.index({ restaurantId: 1, branchId: 1, dayKey: 1, dailyToken: 1 });

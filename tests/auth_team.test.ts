@@ -3,6 +3,8 @@ import { MongoMemoryServer } from 'mongodb-memory-server';
 import mongoose from 'mongoose';
 import { app } from '../index';
 import Invitation from '../src/models/invitation';
+import Restaurant from '../src/models/restaurant';
+import Settings from '../src/models/settings';
 import { toObjectId } from '../src/utils/auth_users';
 
 // Sign-in context, onboarding, invitations, roles, teams and owner actions, through the HTTP API.
@@ -71,6 +73,20 @@ describe('Auth, onboarding and team management', () => {
     expect((await json(res)).code).toBe('signed_out');
   });
 
+  it('renews a persistent sign-in and sends the renewed cookie to the browser', async () => {
+    const person = await signup('persistent-session@test.com', 'Persistent session');
+    const sessions = mongoose.connection.db!.collection('session');
+    const oldExpiry = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
+    await sessions.updateMany({ userId: toObjectId(person.userId) }, { $set: { expiresAt: oldExpiry, updatedAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000) } });
+    const renewed = await call(person, 'GET', '/me');
+    expect(renewed.status).toBe(200);
+    expect(renewed.headers.getSetCookie().some((cookie) => cookie.includes('session_token='))).toBe(true);
+    const session = await sessions.findOne({ userId: toObjectId(person.userId) });
+    expect(new Date(session!.expiresAt).getTime()).toBeGreaterThan(Date.now() + 360 * 24 * 60 * 60 * 1000);
+    await sessions.deleteMany({ userId: toObjectId(person.userId) });
+    expect((await call(person, 'GET', '/me')).status).toBe(401);
+  });
+
   it('has no workplace before onboarding, and refuses restaurant data', async () => {
     const me = await json(await call(owner, 'GET', '/me'));
     expect(me.user.email).toBe('team-owner@test.com');
@@ -94,7 +110,7 @@ describe('Auth, onboarding and team management', () => {
     expect(wp.branch._id).toBe(mainBranchId);
     expect(wp.settings.taxSet).toBe(false);
     expect(data.me.restaurants).toEqual([{ _id: restaurantId, name: 'Team Grill', isOwner: true }]);
-    expect('receipt' in wp.settings).toBe(false);
+    expect(wp.settings.receipt).toEqual({ showVerificationQr: false });
     expect(wp.roleNames).toEqual(['Owner']);
   });
 
@@ -124,13 +140,59 @@ describe('Auth, onboarding and team management', () => {
     expect(settings.updatedAt).toBe(new Date(settings.updatedAt).toISOString());
 
     await call(owner, 'PATCH', '/settings', { receipt: { ntn: '1234567-8' } });
-    expect((await json(await call(owner, 'GET', '/me'))).workplace.settings.receipt).toEqual({ ntn: '1234567-8' });
+    expect((await json(await call(owner, 'GET', '/me'))).workplace.settings.receipt).toEqual({ ntn: '1234567-8', showVerificationQr: false });
 
     // The theme is the restaurant's: indigo, light and a plain sidebar (today's look) until changed, one key at a time.
     expect(settings.appearance).toEqual({ theme: 'indigo', mode: 'light', sidebar: 'plain' });
     await call(owner, 'PATCH', '/settings', { appearance: { theme: 'saffron', mode: 'system' } });
     expect((await json(await call(owner, 'GET', '/me'))).workplace.settings.appearance).toEqual({ theme: 'saffron', mode: 'system', sidebar: 'plain' });
     expect((await call(owner, 'PATCH', '/settings', { appearance: { theme: 'pink' } })).status).toBe(400);
+  });
+
+  it('saves branding and invoices together and preserves legacy settings', async () => {
+    const person = await signup('legacy-settings@test.com', 'Legacy Owner');
+    const { restaurantId: legacyId } = await onboard(person, 'Legacy Grill');
+    const logo = 'https://example.com/logo.png';
+    await Restaurant.findByIdAndUpdate(legacyId, { $set: { logo }, $unset: { settings: 1 } });
+    await Settings.create({
+      restaurantId: legacyId,
+      restaurantName: 'Legacy Grill',
+      logo,
+      onboarded: true,
+      taxSet: true,
+      taxByPaymentMethod: { cash: 21 },
+      receipt: { ntn: '1234', footer: 'Welcome back' },
+    });
+
+    const operations: string[] = [];
+    mongoose.set('debug', (collection: string, method: string) => {
+      if (['restaurants', 'settings'].includes(collection)) operations.push(`${collection}.${method}`);
+    });
+    let result: Response;
+    try {
+      result = await call(person, 'PATCH', '/settings', {
+        restaurantName: '$Legacy Grill',
+        logo: null,
+        receipt: { footer: '', showVerificationQr: true },
+      });
+    } finally {
+      mongoose.set('debug', false);
+    }
+    expect(result.status).toBe(200);
+    expect(operations.filter((operation) => /update|write|insert/i.test(operation))).toEqual(['restaurants.findOneAndUpdate']);
+    expect(operations.some((operation) => operation.startsWith('settings.'))).toBe(false);
+
+    const saved = await json(result);
+    expect(saved.restaurantName).toBe('$Legacy Grill');
+    expect(saved.logo).toBeUndefined();
+    expect(saved.taxByPaymentMethod.cash).toBe(21);
+    expect(saved.receipt).toEqual({ ntn: '1234', showVerificationQr: true });
+
+    const me = await json(await call(person, 'GET', '/me'));
+    expect(me.workplace.restaurant).toEqual({ _id: legacyId, name: '$Legacy Grill' });
+    expect(me.workplace.settings.receipt).toEqual(saved.receipt);
+    expect(me.restaurants).toEqual([{ _id: legacyId, name: '$Legacy Grill', isOwner: true }]);
+    expect(await json(await call(person, 'GET', '/settings'))).toEqual(saved);
   });
 
   it('switches branch only to an open branch', async () => {

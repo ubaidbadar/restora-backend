@@ -10,7 +10,7 @@ import { toObjectId } from '../utils/auth_users';
 import Customer from '../models/customer';
 import WhatsAppConnection from '../models/whatsapp_connection';
 import DailyCounter from '../models/daily_counter';
-import Settings from '../models/settings';
+import type { Workplace } from '../utils/workplace';
 import Table from '../models/table';
 import logAudit, { auditActor, withPerson } from '../utils/audit';
 import dayKey from '../utils/day_key';
@@ -44,10 +44,9 @@ function scopedOrderId(c: Context, id: string | import('mongoose').Types.ObjectI
 }
 
 
-async function taxRateFor(method: PaymentMethod | undefined): Promise<number> {
-  if (!method) return 0;
-  const settings = await Settings.findOne({});
-  return settings?.taxByPaymentMethod?.[method] ?? 0;
+function taxRateFor(c: Context, method: PaymentMethod | undefined): number {
+  const workplace = c.get('workplace') as Workplace | undefined;
+  return method ? (workplace?.settings?.taxByPaymentMethod?.[method] ?? 0) : 0;
 }
 
 /**
@@ -328,7 +327,11 @@ function placedTime(placedAt?: string): number {
   return at > now - 2 * 86_400_000 && at < now + 5 * 60_000 ? at : now;
 }
 
-type RawItem = { itemId: string; sizeId?: string | null; addonIds: string[]; note?: string | null; qty: number };
+type RawItem = { itemId: string; sizeId?: string | null; addonIds: string[]; note?: string | null; qty: number; price?: number };
+
+/** A note is not part of pricing: changing kitchen instructions must not reprice a saved order line. */
+const orderItemSelectionKey = (item: { itemId: string; sizeId?: string | null; addonIds?: string[] | null }) =>
+  [item.itemId, item.sizeId ?? '', [...(item.addonIds ?? [])].sort().join(',')].join('|');
 
 /**
  * The order's customer: an existing one by id, or a new record when a name and a real mobile number were given (a name
@@ -339,11 +342,14 @@ async function resolveCustomer(body: { customerId?: string | null; newName?: str
     const cust = await Customer.findById(body.customerId).catch(() => null);
     if (!cust) return 'That customer was not found';
     const customerId = String(cust._id);
-    return { customerId, customerSnapshot: { _id: customerId, name: cust.name, phone: cust.phone } as IOrderCustomer };
+    return { customerId, customerSnapshot: { _id: customerId, name: body.newName?.trim() || cust.name, phone: cust.phone } as IOrderCustomer };
   }
   const phone = body.newName ? normalizePhone(body.newPhone || '') : null;
-  // A name without a number is just a walk-in: no customer record (one fake number would merge every walk-in).
-  if (!phone) return { customerId: undefined, customerSnapshot: undefined };
+  // A name without a number is a named walk-in: keep its name on this order without creating a fake customer.
+  if (!phone) {
+    const name = body.newName?.trim();
+    return { customerId: undefined, customerSnapshot: name ? { name } as IOrderCustomer : undefined };
+  }
   const cust =
     (await Customer.findOne({ phone })) ??
     (await Customer.create({ name: body.newName ?? '', phone, area: body.area || undefined, addresses: body.address ? [body.address] : [], source: 'staff' }));
@@ -352,18 +358,18 @@ async function resolveCustomer(body: { customerId?: string | null; newName?: str
 }
 
 /**
- * The order lines priced from the menu, never from the client: size and add-ons by id, each checked against the dish's
- * add-on rules. The ids are kept on the line so the order can be opened for editing later. A deal is sold at its own
+ * New lines use a server-calculated menu price; unchanged selections on an edit retain their saved price, and staff
+ * may explicitly override a line for this order only. Size and add-ons are resolved by id and checked against the dish's rules. A deal is sold at its own
  * price and carries the dishes in it; it is sold out when any of them is. Dishes and deals sold only on some days or
  * hours must be on sale `at` (when the order was taken), except those already on the order being edited (`onOrder`).
  * Answers an error message when a dish is gone, sold out, not on sale or picked wrongly.
  */
-export async function priceItems(rawItems: RawItem[], branchId: string, at: number = Date.now(), onOrder: string[] = []): Promise<IOrderItem[] | string> {
+export async function priceItems(rawItems: RawItem[], branchId: string, at: number = Date.now(), onOrder: string[] = [], existingItems: IOrderItem[] = []): Promise<IOrderItem[] | string> {
   // One aggregation: the dishes with their add-on groups and, for deals, the dishes in them (of the same restaurant).
   const ids = rawItems.map((item) => toObjectId(item.itemId)).filter((id) => id !== null);
   const sameRestaurant = { $match: { $expr: { $eq: ['$restaurantId', '$$rid'] } } };
   const menuItems = await MenuItem.aggregate<
-    IMenuItem & { _id: unknown; groups: (IAddonGroup & { _id: unknown })[]; parts: (Pick<IMenuItem, 'name' | 'sizes' | 'soldOutBranchIds'> & { _id: unknown })[] }
+    IMenuItem & { _id: unknown; groups: (IAddonGroup & { _id: unknown })[]; parts: (Pick<IMenuItem, 'name' | 'sizes' | 'soldOutBranchIds' | 'hidden'> & { _id: unknown })[] }
   >([
     { $match: { _id: { $in: ids } } },
     ...lookup({ from: AddonGroup, localField: 'addonGroupIds', as: 'groups', let: { rid: '$restaurantId' }, pipeline: [sameRestaurant] }),
@@ -372,10 +378,17 @@ export async function priceItems(rawItems: RawItem[], branchId: string, at: numb
       localField: 'includes.itemId',
       as: 'parts',
       let: { rid: '$restaurantId' },
-      pipeline: [sameRestaurant, { $project: { name: 1, sizes: 1, soldOutBranchIds: 1 } }],
+      pipeline: [sameRestaurant, { $project: { name: 1, sizes: 1, soldOutBranchIds: 1, hidden: 1 } }],
     }),
   ]);
   const menuById = new Map(menuItems.map((m) => [String(m._id), m]));
+  const existingBySelection = new Map<string, IOrderItem[]>();
+  for (const item of existingItems) {
+    const key = orderItemSelectionKey(item);
+    const matches = existingBySelection.get(key);
+    if (matches) matches.push(item);
+    else existingBySelection.set(key, [item]);
+  }
   const priced: IOrderItem[] = [];
 
   for (const rawItem of rawItems) {
@@ -387,7 +400,7 @@ export async function priceItems(rawItems: RawItem[], branchId: string, at: numb
     const includes: NonNullable<IOrderItem['includes']> = [];
     for (const part of menuItem.includes ?? []) {
       const dish = menuItem.parts.find((entry) => String(entry._id) === part.itemId);
-      if (!dish) return `A dish in "${menuItem.name}" is no longer on the menu`;
+      if (!dish || dish.hidden) return `A dish in "${menuItem.name}" is no longer on the menu`;
       if (dish.soldOutBranchIds.includes(branchId)) return `"${dish.name}" in "${menuItem.name}" is sold out in this branch`;
       const partSize = part.sizeId ? dish.sizes.find((s) => String(s._id) === part.sizeId) : dish.sizes[0];
       includes.push({ name: dish.name, sizeName: partSize?.name || undefined, qty: part.qty });
@@ -414,6 +427,26 @@ export async function priceItems(rawItems: RawItem[], branchId: string, at: numb
       }
     }
 
+    const menuPrice = size.price + addonsPrice;
+    const matches = existingBySelection.get(orderItemSelectionKey({
+      itemId: String(menuItem._id),
+      sizeId: String(size._id),
+      addonIds,
+    }));
+    const unchangedOverrideIndex = rawItem.price === undefined
+      ? -1
+      : (matches?.findIndex((item) => item.priceOverridden === true && item.price === rawItem.price) ?? -1);
+    const ordinaryLineIndex = matches?.findIndex((item) => item.priceOverridden !== true) ?? -1;
+    let previousIndex = -1;
+    if (matches?.length) {
+      previousIndex = unchangedOverrideIndex;
+      if (previousIndex < 0) previousIndex = ordinaryLineIndex;
+      if (previousIndex < 0) previousIndex = 0;
+    }
+    const previous = previousIndex >= 0 ? matches?.splice(previousIndex, 1)[0] : undefined;
+    const savedMenuPrice = previous ? (previous.menuPrice ?? previous.price) : menuPrice;
+    const price = rawItem.price ?? previous?.price ?? menuPrice;
+    const priceOverridden = rawItem.price !== undefined ? rawItem.price !== savedMenuPrice : previous?.priceOverridden === true;
     priced.push({
       itemId: String(menuItem._id),
       name: menuItem.name,
@@ -423,7 +456,9 @@ export async function priceItems(rawItems: RawItem[], branchId: string, at: numb
       addons: addons.length ? addons : undefined,
       includes: includes.length ? includes : undefined,
       note: rawItem.note || undefined,
-      price: size.price + addonsPrice,
+      menuPrice: savedMenuPrice,
+      priceOverridden,
+      price,
       qty: rawItem.qty,
     });
   }
@@ -444,6 +479,9 @@ export async function createOrder(c: Context) {
   // What the person may do beyond taking the order.
   if (body.discount > 0 && !(await hasPermission(c, 'orders:discount'))) {
     return c.json({ message: 'You cannot give discounts' }, 403);
+  }
+  if (body.items.some((item: RawItem) => item.price !== undefined) && !(await hasPermission(c, 'orders:discount'))) {
+    return c.json({ message: 'You cannot change dish prices' }, 403);
   }
   if (body.paymentStatus !== 'unpaid' && !(await hasPermission(c, 'orders:payment'))) {
     return c.json({ message: 'You cannot record payments. Save it as pay later.' }, 403);
@@ -467,15 +505,17 @@ export async function createOrder(c: Context) {
     tableName = table.name;
   }
 
-  // 3. Prices come from the menu, never from the client. A deal taken offline counts at the time it was taken.
+  // 3. The menu price is calculated on the server; an explicit staff price is only an order-line override. A deal taken offline counts at the time it was taken.
   const orderItems = await priceItems(body.items, branchId, placedTime(body.placedAt));
   if (typeof orderItems === 'string') return c.json({ message: orderItems }, 400);
 
   // 4. Totals. Tax is added once a payment method is known.
   const paymentMethod: PaymentMethod | undefined = body.paymentStatus === 'unpaid' ? undefined : body.paymentMethod;
-  const taxRate = await taxRateFor(paymentMethod);
+  const taxRate = taxRateFor(c, paymentMethod);
   const deliveryFee = body.type === 'delivery' ? body.deliveryFee || 0 : 0;
-  const totals = calcTotals(orderItems, body.discount || 0, taxRate, deliveryFee);
+  const serviceChargeType = body.type === 'dine_in' ? body.serviceChargeType || undefined : undefined;
+  const serviceChargeValue = serviceChargeType ? (body.serviceChargeValue ?? 0) : 0;
+  const totals = calcTotals(orderItems, body.discount || 0, taxRate, deliveryFee, serviceChargeType, serviceChargeValue);
   // An order taken offline counts on the day it was taken.
   const placed = placedTime(body.placedAt);
   const todayKey = dayKey(placed);
@@ -503,6 +543,9 @@ export async function createOrder(c: Context) {
           taxRate,
           tax: totals.tax,
           deliveryFee,
+          serviceChargeType,
+          serviceChargeValue,
+          serviceCharge: totals.serviceCharge,
           total: totals.total,
           paymentMethod,
           paymentStatus: body.paymentStatus,
@@ -533,11 +576,30 @@ export async function createOrder(c: Context) {
     throw err;
   }
 
+  const priceOverrides = newOrder.items
+    .filter((item) => item.priceOverridden === true)
+    .map((item) => ({
+      name: item.name,
+      detail: [item.sizeName, item.addons?.map((addon) => addon.name).join(', '), item.note && `“${item.note}”`].filter(Boolean).join(' · ') || undefined,
+      was: item.qty,
+      now: item.qty,
+      wasPrice: item.menuPrice ?? item.price,
+      nowPrice: item.price,
+    }));
+  const createdChanges = {
+    after: {
+      total: newOrder.total,
+      status: newOrder.status,
+      dailyToken: newOrder.dailyToken,
+      ...(priceOverrides.length ? { lines: priceOverrides } : {}),
+    },
+  };
+
   await logAudit({
     action: 'order.created',
     actor: auditActor(c),
     target: { type: 'order', id: String(newOrder._id), label: `#${newOrder.dailyToken} (${newOrder.type})` },
-    changes: { after: { total: newOrder.total, status: newOrder.status, dailyToken: newOrder.dailyToken } },
+    changes: createdChanges,
   });
 
   // The kitchen slips print by themselves. An order that is saved must not fail because a printer could not be reached.
@@ -548,14 +610,14 @@ export async function createOrder(c: Context) {
     action: 'order.created',
     actor: auditActor(c),
     target: { type: 'order', id: String(newOrder._id), label: `#${newOrder.dailyToken} (${newOrder.type})` },
-    changes: { after: { total: newOrder.total, status: newOrder.status, dailyToken: newOrder.dailyToken } },
+    changes: createdChanges,
     at: newOrder.createdAt || new Date().toISOString(),
   };
 
   return c.json({ ...newOrder.toObject(), entries: [createdEntry] }, 201);
 }
 
-/** Moves an order along the board. Cancelling has its own route and permission. */
+/** Moves an order along the board, including an explicit completion action. Cancelling has its own route and permission. */
 async function setStatus(c: Context, id: string, status: IOrder['status']) {
   if (status === 'cancelled') throw httpError(400, 'Use Cancel order for that');
   if (status === 'pending') throw httpError(400, 'An order cannot go back to waiting for acceptance');
@@ -612,9 +674,10 @@ export async function updateOrderStatus(c: Context) {
 
 export async function recordPayment(c: Context) {
   const id = c.req.param('id') ?? '';
-  const { paymentMethod, paymentStatus = 'paid', discount, deliveryFee } = c.get('validatedJson') as {
+  const { paymentMethod, paymentStatus = 'paid', discount, deliveryFee, paymentRequestId } = c.get('validatedJson') as {
     paymentMethod: PaymentMethod;
     paymentStatus?: 'paid' | 'khata';
+    paymentRequestId?: string;
     discount?: number;
     deliveryFee?: number;
   };
@@ -623,6 +686,12 @@ export async function recordPayment(c: Context) {
   const order = await Order.findOne(scopedOrderId(c, id)).catch(() => null);
   if (!order) {
     return c.json({ message: 'Order not found' }, 404);
+  }
+  const paymentRequestFingerprint = JSON.stringify([paymentMethod, paymentStatus, discount ?? null, deliveryFee ?? null]);
+  // An exact retry returns the already-recorded result without touching the customer ledger or audit log.
+  if (paymentRequestId && order.paymentRequestId === paymentRequestId) {
+    if (order.paymentRequestFingerprint !== paymentRequestFingerprint) return c.json({ message: 'Payment retry does not match the original request' }, 409);
+    return c.json(order);
   }
   if (order.status === 'cancelled') {
     return c.json({ message: 'A cancelled order cannot be paid' }, 400);
@@ -640,9 +709,9 @@ export async function recordPayment(c: Context) {
     return c.json({ message: 'You cannot give discounts' }, 403);
   }
 
-  const taxRate = await taxRateFor(paymentMethod);
+  const taxRate = taxRateFor(c, paymentMethod);
   const appliedDelivery = order.type === 'delivery' ? (deliveryFee ?? order.deliveryFee) : 0;
-  const totals = calcTotals(order.items, discount ?? order.discount, taxRate, appliedDelivery);
+  const totals = calcTotals(order.items, discount ?? order.discount, taxRate, appliedDelivery, order.type === 'dine_in' ? order.serviceChargeType : undefined, order.serviceChargeValue ?? 0);
 
   const updated = await runInTransaction(async (session) => {
     // Only an unpaid order can be paid, checked in the same write, so a double tap cannot charge twice.
@@ -652,10 +721,12 @@ export async function recordPayment(c: Context) {
         $set: {
           paymentMethod,
           paymentStatus,
+          ...(paymentRequestId ? { paymentRequestId, paymentRequestFingerprint } : {}),
           discount: totals.discount,
           deliveryFee: appliedDelivery,
           taxRate,
           tax: totals.tax,
+          serviceCharge: totals.serviceCharge,
           total: totals.total,
         },
       },
@@ -671,8 +742,8 @@ export async function recordPayment(c: Context) {
     actor: auditActor(c),
     target: { type: 'order', id, label: `#${order.dailyToken}` },
     changes: {
-      before: { discount: order.discount, deliveryFee: order.deliveryFee, total: order.total },
-      after: { paymentMethod, paymentStatus, discount: updated.discount, deliveryFee: updated.deliveryFee, tax: updated.tax, total: updated.total },
+      before: { discount: order.discount, deliveryFee: order.deliveryFee, serviceCharge: order.serviceCharge, total: order.total },
+      after: { paymentMethod, paymentStatus, discount: updated.discount, deliveryFee: updated.deliveryFee, serviceCharge: updated.serviceCharge, tax: updated.tax, total: updated.total },
     },
   });
 
@@ -705,8 +776,8 @@ export async function updateOrder(c: Context) {
     }
     const discount = (body.discount as number | undefined) ?? order.discount;
     const deliveryFee = order.type === 'delivery' ? ((body.deliveryFee as number | undefined) ?? order.deliveryFee) : 0;
-    const totals = calcTotals(order.items, discount, order.taxRate, deliveryFee);
-    Object.assign(body, { discount: totals.discount, deliveryFee, tax: totals.tax, total: totals.total });
+    const totals = calcTotals(order.items, discount, order.taxRate, deliveryFee, order.type === 'dine_in' ? order.serviceChargeType : undefined, order.serviceChargeValue ?? 0);
+    Object.assign(body, { discount: totals.discount, deliveryFee, tax: totals.tax, serviceCharge: totals.serviceCharge, total: totals.total });
   }
 
   if (body.tableId) {
@@ -737,8 +808,8 @@ const KITCHEN_HAS_IT: IOrder['status'][] = ['new', 'preparing', 'ready'];
 const EDITABLE_STATUSES: IOrder['status'][] = ['pending', 'new', 'preparing', 'ready'];
 
 /**
- * Changes what a placed order is and what is in it (dishes, type, table, customer, discount), priced again from the menu.
- * Only until it is on the way or done, and only while unpaid: a paid or khata bill is settled.
+ * Changes what a placed order is and what is in it. New selections use current menu prices; unchanged selections keep
+ * their saved unit price unless staff explicitly changes it. Only unfinished, unpaid orders can be edited.
  */
 export async function editOrder(c: Context) {
   const id = c.req.param('id') ?? '';
@@ -755,6 +826,25 @@ export async function editOrder(c: Context) {
   if (body.discount !== order.discount && body.discount > 0 && !(await hasPermission(c, 'orders:discount'))) {
     return c.json({ message: 'You cannot give discounts' }, 403);
   }
+  const unchangedOverrideCounts = new Map<string, number>();
+  for (const saved of order.items) {
+    if (!saved.priceOverridden) continue;
+    const key = `${orderItemSelectionKey(saved)}|${saved.price}`;
+    unchangedOverrideCounts.set(key, (unchangedOverrideCounts.get(key) ?? 0) + 1);
+  }
+  const changesDishPrice = body.items.some((item: RawItem) => {
+    if (item.price === undefined) return false;
+    const key = `${orderItemSelectionKey(item)}|${item.price}`;
+    const count = unchangedOverrideCounts.get(key) ?? 0;
+    if (count > 0) {
+      unchangedOverrideCounts.set(key, count - 1);
+      return false;
+    }
+    return true;
+  });
+  if (changesDishPrice && !(await hasPermission(c, 'orders:discount'))) {
+    return c.json({ message: 'You cannot change dish prices' }, 403);
+  }
 
   const found = await resolveCustomer(body);
   if (typeof found === 'string') return c.json({ message: found }, 400);
@@ -769,12 +859,15 @@ export async function editOrder(c: Context) {
   }
 
   // Lines already on the order stay, even once their deal's hours are over.
-  const items = await priceItems(body.items, order.branchId, Date.now(), order.items.map((item) => item.itemId));
+  const items = await priceItems(body.items, order.branchId, Date.now(), order.items.map((item) => item.itemId), order.items);
   if (typeof items === 'string') return c.json({ message: items }, 400);
 
   // Unpaid, so no tax yet: it is added when the customer pays.
   const deliveryFee = body.type === 'delivery' ? body.deliveryFee || 0 : 0;
-  const totals = calcTotals(items, body.discount || 0, 0, deliveryFee);
+  const serviceChargeType = body.type === 'dine_in' ? (body.serviceChargeType === undefined ? order.serviceChargeType : body.serviceChargeType || undefined) : undefined;
+  const serviceChargeValue = serviceChargeType ? (body.serviceChargeValue ?? order.serviceChargeValue ?? 0) : 0;
+  if (serviceChargeType === 'percentage' && serviceChargeValue > 100) return c.json({ message: 'Percentage cannot exceed 100' }, 400);
+  const totals = calcTotals(items, body.discount || 0, 0, deliveryFee, serviceChargeType, serviceChargeValue);
   const isDelivery = body.type === 'delivery';
 
   const updated = await Order.findOneAndUpdate(
@@ -790,6 +883,9 @@ export async function editOrder(c: Context) {
         taxRate: 0,
         tax: totals.tax,
         deliveryFee,
+        serviceChargeType,
+        serviceChargeValue,
+        serviceCharge: totals.serviceCharge,
         total: totals.total,
         tableId,
         tableName,

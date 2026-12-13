@@ -4,7 +4,7 @@ import Restaurant from '../models/restaurant';
 import StaffMember, { type IStaffMember } from '../models/staff_member';
 import Branch from '../models/branch';
 import Role from '../models/role';
-import Settings from '../models/settings';
+import { restaurantSettingsSnapshot } from '../models/settings';
 import { uploadDataUrlToCloudflare } from '../services/cloudflare_storage';
 import httpError from '../utils/http_error';
 import logAudit from '../utils/audit';
@@ -62,7 +62,7 @@ export async function onboarding(c: Context) {
   if (uploaded === null) throw httpError(400, 'Use a JPEG, PNG, WebP or GIF image of up to 5 MB');
   const logo = uploaded?.url;
 
-  await runWithoutTenant(() => Restaurant.create({ _id: restaurantId, name, logo, status: 'active' }));
+  await runWithoutTenant(() => Restaurant.create({ _id: restaurantId, name, logo, status: 'active', settings: restaurantSettingsSnapshot({ onboarded: true }) }));
 
   const { branch } = await runWithTenant(restaurantId, async () => {
     const branch = await Branch.create({ name: branchName, area: area || undefined, city: city || undefined, phone: phone || undefined, isActive: true });
@@ -77,7 +77,6 @@ export async function onboarding(c: Context) {
       isOwner: true,
       isPrimaryOwner: true,
     });
-    await Settings.create({ restaurantName: name, logo, onboarded: true, taxSet: false });
     return { branch };
   });
 

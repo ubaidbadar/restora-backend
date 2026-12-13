@@ -19,6 +19,7 @@ import Device from '../src/models/device';
 import Settings from '../src/models/settings';
 
 import normalizePhone from '../src/utils/normalize_phone';
+import calcTotals from '../src/utils/calc_totals';
 import validatePin from '../src/utils/validate_pin';
 import maskContact from '../src/utils/mask_contact';
 import dayKey from '../src/utils/day_key';
@@ -74,6 +75,15 @@ async function onboardRestaurant(cookie: string, name: string, branchName: strin
 }
 
 describe('1. Phone Normalization, PIN Validation & Public Masking', () => {
+  it('calculates a percentage service charge after the discount without taxing the charge', () => {
+    expect(calcTotals([{ price: 1000, qty: 1 }], 100, 16, 0, 'percentage', 10)).toEqual({
+      subtotal: 1000, discount: 100, tax: 144, serviceCharge: 90, total: 1134,
+    });
+    expect(calcTotals([{ price: 1000, qty: 1 }], 100, 16, 0, 'fixed', 125)).toEqual({
+      subtotal: 1000, discount: 100, tax: 144, serviceCharge: 125, total: 1169,
+    });
+  });
+
   it('normalizes Pakistani phone numbers to +923XXXXXXXXX', () => {
     expect(normalizePhone('03001234567')).toBe('+923001234567');
     expect(normalizePhone('0321-9876543')).toBe('+923219876543');
@@ -236,6 +246,26 @@ describe('3. Centralized Owner Permission Bypass & Role Guard', () => {
       headers: { Cookie: ownerCookie, 'x-restaurant-id': restaurantId },
     });
     expect(res.status).toBe(200);
+  });
+
+  it('defaults invoice QR off and persists both explicit enable and disable', async () => {
+    const headers = { Cookie: ownerCookie, 'Content-Type': 'application/json' };
+    const me = async () => {
+      const res = await app.request('/api/v1/me', { headers });
+      expect(res.status).toBe(200);
+      return await res.json() as { workplace: { settings: { receipt: { showVerificationQr: boolean } } } };
+    };
+    expect((await me()).workplace.settings.receipt.showVerificationQr).toBe(false);
+    for (const enabled of [true, false]) {
+      const res = await app.request('/api/v1/settings', {
+        method: 'PATCH', headers, body: JSON.stringify({ receipt: { showVerificationQr: enabled } }),
+      });
+      expect(res.status).toBe(200);
+      expect((await res.json() as { receipt: { showVerificationQr: boolean } }).receipt.showVerificationQr).toBe(enabled);
+      expect((await me()).workplace.settings.receipt.showVerificationQr).toBe(enabled);
+    }
+    const res = await app.request('/api/v1/settings', { method: 'PATCH', headers, body: JSON.stringify({ receipt: { showVerificationQr: 'false' } }) });
+    expect(res.status).toBe(400);
   });
 
   it('allows Owner to access settings:manage endpoint', async () => {
@@ -425,6 +455,311 @@ describe('4. Addon Bounds Validation & Menu Stock Control', () => {
     expect(order.items[0].price).toBe(800);
     expect(order.subtotal).toBe(1600);
     expect(order.total).toBe(1600);
+  });
+
+  it('keeps manual unit prices on an order only and records every adjustment in its history', async () => {
+    const headers = { 'Content-Type': 'application/json', Cookie: cookie, 'x-restaurant-id': restaurantId };
+    const invalid = await app.request('/api/v1/orders', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        branchId, type: 'takeaway', paymentStatus: 'unpaid',
+        items: [{ itemId: menuItemId, qty: 1, addonIds: [spicyOptionId], price: -1 }],
+      }),
+    });
+    expect(invalid.status).toBe(400);
+
+    const res = await app.request('/api/v1/orders', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        branchId, type: 'takeaway', paymentStatus: 'unpaid',
+        // A client-supplied menuPrice is ignored; the server always snapshots the actual menu price.
+        items: [{ itemId: menuItemId, qty: 2, addonIds: [spicyOptionId], price: 650, menuPrice: 1 }],
+      }),
+    });
+    expect(res.status).toBe(201);
+    const order = (await res.json()) as any;
+    expect(order.items[0]).toMatchObject({ price: 650, menuPrice: 800, priceOverridden: true, qty: 2 });
+    expect(order.subtotal).toBe(1300);
+    expect(order.total).toBe(1300);
+
+    const menuRes = await app.request(`/api/v1/menu?branchId=${branchId}`, { headers });
+    const menu = (await menuRes.json()) as any;
+    expect(menu.items.find((item: any) => item._id === menuItemId).sizes[0].price).toBe(750);
+
+    const timelineRes = await app.request(`/api/v1/orders/${order._id}/timeline`, { headers });
+    const timeline = (await timelineRes.json()) as any[];
+    expect(timeline[0].action).toBe('order.created');
+    expect(timeline[0].changes.after.lines[0]).toMatchObject({
+      name: 'Mutton Seekh Kabab', was: 2, now: 2, wasPrice: 800, nowPrice: 650,
+    });
+
+    const editRes = await app.request(`/api/v1/orders/${order._id}`, {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify({
+        type: 'takeaway',
+        items: [{ itemId: menuItemId, sizeId: order.items[0].sizeId, qty: 2, addonIds: [spicyOptionId], price: 600, menuPrice: 1 }],
+      }),
+    });
+    expect(editRes.status).toBe(200);
+    const edited = (await editRes.json()) as any;
+    expect(edited.items[0]).toMatchObject({ price: 600, menuPrice: 800, priceOverridden: true, qty: 2 });
+    expect(edited.subtotal).toBe(1200);
+
+    const updatedTimeline = (await (await app.request(`/api/v1/orders/${order._id}/timeline`, { headers })).json()) as any[];
+    expect(updatedTimeline[1].action).toBe('order.edited');
+    expect(updatedTimeline[1].changes.after.lines[0]).toMatchObject({
+      name: 'Mutton Seekh Kabab', was: 2, now: 2, wasPrice: 650, nowPrice: 600,
+    });
+
+    const resetRes = await app.request(`/api/v1/orders/${order._id}`, {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify({
+        type: 'takeaway',
+        items: [{ itemId: menuItemId, sizeId: order.items[0].sizeId, qty: 2, addonIds: [spicyOptionId], price: 800 }],
+      }),
+    });
+    expect(resetRes.status).toBe(200);
+    const reset = (await resetRes.json()) as any;
+    expect(reset.items[0]).toMatchObject({ price: 800, menuPrice: 800, priceOverridden: false, qty: 2 });
+    const resetTimeline = (await (await app.request(`/api/v1/orders/${order._id}/timeline`, { headers })).json()) as any[];
+    expect(resetTimeline[2].changes.after.lines[0]).toMatchObject({
+      name: 'Mutton Seekh Kabab', was: 2, now: 2, wasPrice: 600, nowPrice: 800,
+    });
+    const menuAfterEdit = (await (await app.request(`/api/v1/menu?branchId=${branchId}`, { headers })).json()) as any;
+    expect(menuAfterEdit.items.find((item: any) => item._id === menuItemId).sizes[0].price).toBe(750);
+  });
+
+  it('preserves the saved unit price when the menu price changes before an order edit', async () => {
+    const headers = { 'Content-Type': 'application/json', Cookie: cookie, 'x-restaurant-id': restaurantId };
+    const dishRes = await app.request('/api/v1/menu/items', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ categoryId, name: 'Price Snapshot Dish', sizes: [{ name: '', price: 300 }], addonGroupIds: [] }),
+    });
+    expect(dishRes.status).toBe(201);
+    const dish = (await dishRes.json()) as any;
+
+    try {
+      const createdRes = await app.request('/api/v1/orders', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          branchId, type: 'takeaway', paymentStatus: 'unpaid',
+          items: [{ itemId: dish._id, qty: 1, addonIds: [] }],
+        }),
+      });
+      expect(createdRes.status).toBe(201);
+      const created = (await createdRes.json()) as any;
+      expect(created.items[0]).toMatchObject({ price: 300, menuPrice: 300, priceOverridden: false });
+
+      const menuUpdate = await app.request(`/api/v1/menu/items/${dish._id}`, {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({ sizes: [{ ...dish.sizes[0], price: 900 }] }),
+      });
+      expect(menuUpdate.status).toBe(200);
+
+      const editRes = await app.request(`/api/v1/orders/${created._id}`, {
+        method: 'PUT',
+        headers,
+        body: JSON.stringify({
+          type: 'takeaway',
+          items: [{ itemId: dish._id, sizeId: created.items[0].sizeId, qty: 2, addonIds: [] }],
+        }),
+      });
+      expect(editRes.status).toBe(200);
+      const edited = (await editRes.json()) as any;
+      expect(edited.items[0]).toMatchObject({ price: 300, menuPrice: 300, priceOverridden: false, qty: 2 });
+      expect(edited.subtotal).toBe(600);
+
+      const menuAfter = (await (await app.request(`/api/v1/menu?branchId=${branchId}`, { headers })).json()) as any;
+      expect(menuAfter.items.find((item: any) => item._id === dish._id).sizes[0].price).toBe(900);
+      const timeline = (await (await app.request(`/api/v1/orders/${created._id}/timeline`, { headers })).json()) as any[];
+      expect(timeline[1].changes.after.lines[0]).toMatchObject({ was: 1, now: 2 });
+      expect(timeline[1].changes.after.lines[0]).not.toHaveProperty('wasPrice');
+      expect(timeline[1].changes.after.lines[0]).not.toHaveProperty('nowPrice');
+    } finally {
+      const removed = await app.request(`/api/v1/menu/items/${dish._id}`, { method: 'DELETE', headers });
+      expect(removed.status).toBe(200);
+    }
+  });
+
+  it('records a price adjustment when the kitchen note changes on the same priced dish', async () => {
+    const headers = { 'Content-Type': 'application/json', Cookie: cookie, 'x-restaurant-id': restaurantId };
+    const dishRes = await app.request('/api/v1/menu/items', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ categoryId, name: 'Note Price Snapshot Dish', sizes: [{ name: '', price: 300 }], addonGroupIds: [] }),
+    });
+    expect(dishRes.status).toBe(201);
+    const dish = (await dishRes.json()) as any;
+
+    try {
+      const createdRes = await app.request('/api/v1/orders', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          branchId, type: 'takeaway', paymentStatus: 'unpaid',
+          items: [{ itemId: dish._id, qty: 1, addonIds: [], note: 'No onions', price: 250 }],
+        }),
+      });
+      expect(createdRes.status).toBe(201);
+      const created = (await createdRes.json()) as any;
+      expect(created.items[0]).toMatchObject({ price: 250, menuPrice: 300, priceOverridden: true });
+
+      const menuUpdate = await app.request(`/api/v1/menu/items/${dish._id}`, {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({ sizes: [{ ...dish.sizes[0], price: 900 }] }),
+      });
+      expect(menuUpdate.status).toBe(200);
+
+      const editRes = await app.request(`/api/v1/orders/${created._id}`, {
+        method: 'PUT',
+        headers,
+        body: JSON.stringify({
+          type: 'takeaway',
+          items: [{ itemId: dish._id, sizeId: created.items[0].sizeId, qty: 1, addonIds: [], note: 'Extra spicy', price: 200 }],
+        }),
+      });
+      expect(editRes.status).toBe(200);
+      const edited = (await editRes.json()) as any;
+      expect(edited.items[0]).toMatchObject({ price: 200, menuPrice: 300, priceOverridden: true, note: 'Extra spicy' });
+
+      const timeline = (await (await app.request(`/api/v1/orders/${created._id}/timeline`, { headers })).json()) as any[];
+      expect(timeline[1].changes.after.lines[0]).toMatchObject({
+        was: 1, now: 1, wasPrice: 250, nowPrice: 200, detail: '“Extra spicy”',
+      });
+      const menuAfter = (await (await app.request(`/api/v1/menu?branchId=${branchId}`, { headers })).json()) as any;
+      expect(menuAfter.items.find((item: any) => item._id === dish._id).sizes[0].price).toBe(900);
+    } finally {
+      const removed = await app.request(`/api/v1/menu/items/${dish._id}`, { method: 'DELETE', headers });
+      expect(removed.status).toBe(200);
+    }
+  });
+
+  it('keeps a takeaway walk-in name on the order without creating a customer record', async () => {
+    const customersBefore = await Customer.countDocuments({ restaurantId });
+    const res = await app.request('/api/v1/orders', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie, 'x-restaurant-id': restaurantId },
+      body: JSON.stringify({
+        branchId,
+        type: 'takeaway',
+        newName: 'Ayesha Siddiqui',
+        paymentStatus: 'unpaid',
+        items: [{ itemId: menuItemId, qty: 1, addonIds: [mildOptionId] }],
+      }),
+    });
+
+    expect(res.status).toBe(201);
+    const order = (await res.json()) as any;
+    expect(order.customerId).toBeUndefined();
+    expect(order.customer).toEqual({ name: 'Ayesha Siddiqui' });
+    expect(await Customer.countDocuments({ restaurantId })).toBe(customersBefore);
+  });
+
+  it('uses a selected customer as the takeaway name by default, while preserving the order snapshot', async () => {
+    const customerRes = await app.request('/api/v1/customers', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie, 'x-restaurant-id': restaurantId },
+      body: JSON.stringify({ name: 'Ali Raza', phone: '03001234567' }),
+    });
+    const customer = (await customerRes.json()) as any;
+    const res = await app.request('/api/v1/orders', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie, 'x-restaurant-id': restaurantId },
+      body: JSON.stringify({
+        branchId,
+        customerId: customer._id,
+        newName: 'Ali Raza - Office',
+        type: 'takeaway',
+        paymentStatus: 'unpaid',
+        items: [{ itemId: menuItemId, qty: 1, addonIds: [mildOptionId] }],
+      }),
+    });
+
+    expect(res.status).toBe(201);
+    const order = (await res.json()) as any;
+    expect(order.customerId).toBe(customer._id);
+    expect(order.customer).toMatchObject({ _id: customer._id, name: 'Ali Raza - Office', phone: customer.phone });
+  });
+
+  it('applies a percentage dine-in service charge and preserves it through payment', async () => {
+    const res = await app.request('/api/v1/orders', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie, 'x-restaurant-id': restaurantId },
+      body: JSON.stringify({
+        branchId, type: 'dine_in', tableName: '6', paymentStatus: 'unpaid',
+        serviceChargeType: 'percentage', serviceChargeValue: 10,
+        items: [{ itemId: menuItemId, qty: 1, addonIds: [mildOptionId] }],
+      }),
+    });
+    expect(res.status).toBe(201);
+    const order = (await res.json()) as any;
+    expect(order.subtotal).toBe(750);
+    expect(order.serviceChargeType).toBe('percentage');
+    expect(order.serviceChargeValue).toBe(10);
+    expect(order.serviceCharge).toBe(75);
+    expect(order.total).toBe(825);
+
+    const paidRes = await app.request(`/api/v1/orders/${order._id}/payment`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie, 'x-restaurant-id': restaurantId },
+      body: JSON.stringify({ paymentMethod: 'cash' }),
+    });
+    expect(paidRes.status).toBe(200);
+    const paid = (await paidRes.json()) as any;
+    expect(paid.serviceCharge).toBe(75);
+    expect(paid.total).toBe(paid.subtotal - paid.discount + paid.tax + paid.deliveryFee + paid.serviceCharge);
+  });
+
+  it('updates a dine-in service charge from percentage to fixed during an unpaid edit', async () => {
+    const res = await app.request('/api/v1/orders', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie, 'x-restaurant-id': restaurantId },
+      body: JSON.stringify({
+        branchId, type: 'dine_in', tableName: '7', paymentStatus: 'unpaid',
+        serviceChargeType: 'percentage', serviceChargeValue: 5,
+        items: [{ itemId: menuItemId, qty: 1, addonIds: [mildOptionId] }],
+      }),
+    });
+    expect(res.status).toBe(201);
+    const order = (await res.json()) as any;
+    const editRes = await app.request(`/api/v1/orders/${order._id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie, 'x-restaurant-id': restaurantId },
+      body: JSON.stringify({
+        type: 'dine_in', tableName: '7',
+        serviceChargeType: 'fixed', serviceChargeValue: 125,
+        items: [{ itemId: menuItemId, qty: 1, addonIds: [mildOptionId] }],
+      }),
+    });
+    expect(editRes.status).toBe(200);
+    const edited = (await editRes.json()) as any;
+    expect(edited.serviceChargeType).toBe('fixed');
+    expect(edited.serviceChargeValue).toBe(125);
+    expect(edited.serviceCharge).toBe(125);
+    expect(edited.total).toBe(875);
+  });
+
+  it('refuses a service charge on takeaway and percentages above 100', async () => {
+    const headers = { 'Content-Type': 'application/json', Cookie: cookie, 'x-restaurant-id': restaurantId };
+    const items = [{ itemId: menuItemId, qty: 1, addonIds: [mildOptionId] }];
+    const takeaway = await app.request('/api/v1/orders', {
+      method: 'POST', headers,
+      body: JSON.stringify({ branchId, type: 'takeaway', paymentStatus: 'unpaid', serviceChargeType: 'fixed', serviceChargeValue: 80, items }),
+    });
+    expect(takeaway.status).toBe(400);
+    const excessive = await app.request('/api/v1/orders', {
+      method: 'POST', headers,
+      body: JSON.stringify({ branchId, type: 'dine_in', tableName: '8', paymentStatus: 'unpaid', serviceChargeType: 'percentage', serviceChargeValue: 101, items }),
+    });
+    expect(excessive.status).toBe(400);
   });
 
   it('toggles item soldOut status per branch dynamically', async () => {
@@ -638,12 +973,22 @@ describe('6. Transactional Khata Ledger & Payment Processing', () => {
       body: JSON.stringify({
         paymentMethod: 'cash',
         paymentStatus: 'khata',
+        paymentRequestId: 'c1d0a1a4-b38b-4ace-9cfe-20bfc403ba20',
       }),
     });
     expect(payRes.status).toBe(200);
     const paidOrder = (await payRes.json()) as any;
     expect(paidOrder.paymentStatus).toBe('khata');
     expect(paidOrder.total).toBe(1392); // 1200 + 16% cash tax
+
+    // The response was lost: replay the same payment, without recording a second ledger entry.
+    const retry = (body: object) => app.request(`/api/v1/orders/${order._id}/payment`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie, 'x-restaurant-id': restaurantId }, body: JSON.stringify(body),
+    });
+    const original = { paymentMethod: 'cash', paymentStatus: 'khata', paymentRequestId: 'c1d0a1a4-b38b-4ace-9cfe-20bfc403ba20' };
+    expect((await retry(original)).status).toBe(200);
+    expect((await retry({ ...original, paymentMethod: 'card' })).status).toBe(409);
+    expect((await retry({ ...original, paymentRequestId: 'c1d0a1a4-b38b-4ace-9cfe-20bfc403ba21' })).status).toBe(409);
 
     // 3. Verify Customer khataBalance
     const custRes = await app.request(`/api/v1/customers/${customerId}`, {

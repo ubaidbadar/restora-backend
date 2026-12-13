@@ -5,7 +5,7 @@ import type Permission from '@shared/permission';
 import type Me from '@shared/me';
 import type RestaurantSettings from '@shared/restaurant_settings';
 import Branch from '../models/branch';
-import Restaurant from '../models/restaurant';
+import Restaurant, { type StoredRestaurantSettings } from '../models/restaurant';
 import Role from '../models/role';
 import Settings from '../models/settings';
 import GuestRequest from '../models/guest_request';
@@ -41,7 +41,7 @@ export interface Workplace {
 type WorkplaceCall = NonNullable<NonNullable<Me['workplace']>['calls']>[number];
 
 type Found = IStaffMember & {
-  restaurant: Workplace['restaurant'];
+  restaurant: Workplace['restaurant'] & { settings?: StoredRestaurantSettings };
   roleNames: string[];
   owner: boolean;
   granted: string[];
@@ -61,7 +61,7 @@ export async function loadWorkplace(match: Record<string, unknown>, restaurantId
   const [result] = await runWithoutTenant(() =>
     StaffMember.aggregate<{ restaurants: Me['restaurants']; current: Found[] }>([
       { $match: match },
-      ...lookup({ from: Restaurant, localField: 'restaurantId', as: 'restaurant', pipeline: [{ $project: { _id: { $toString: '$_id' }, name: 1, logo: 1, status: 1, deleteAfter: 1 } }] }),
+      ...lookup({ from: Restaurant, localField: 'restaurantId', as: 'restaurant', pipeline: [{ $project: { _id: { $toString: '$_id' }, name: 1, logo: 1, status: 1, deleteAfter: 1, settings: 1 } }] }),
       { $unwind: '$restaurant' },
       { $sort: { joinedAt: 1 } },
       {
@@ -118,7 +118,7 @@ export async function loadWorkplace(match: Record<string, unknown>, restaurantId
                 owner: { $or: ['$isOwner', '$isPrimaryOwner', { $in: ['owner', '$roles.key'] }] },
                 roleNames: '$roles.name',
                 granted: { $reduce: { input: '$roles.permissions', initialValue: [], in: { $setUnion: ['$$value', '$$this'] } } },
-                settings: { $first: '$settings' },
+                settings: { $ifNull: ['$restaurant.settings', { $first: '$settings' }] },
               },
             },
             {
@@ -194,6 +194,7 @@ export async function sessionWorkplace(userId: string, session: { token: string;
 const DEFAULT_SETTINGS = {
   taxByPaymentMethod: { cash: 16, card: 5, jazzcash: 5, easypaisa: 5, bank: 5 },
   whatsappTemplates: { winback: '', reservation: '' },
+  kitchen: { layout: 'standard' as const },
 };
 
 /** `/me` from what is already loaded: no database work. */
@@ -229,7 +230,8 @@ export function toMe({ user, via, device, workplace, restaurants }: { user: Omit
               taxSet: Boolean(saved?.taxSet),
               taxByPaymentMethod: { ...DEFAULT_SETTINGS.taxByPaymentMethod, ...saved?.taxByPaymentMethod },
               whatsappTemplates: { ...DEFAULT_SETTINGS.whatsappTemplates, ...saved?.whatsappTemplates },
-              receipt: receipt?.ntn || receipt?.strn || receipt?.footer ? { ntn: receipt.ntn || undefined, strn: receipt.strn || undefined, footer: receipt.footer || undefined } : undefined,
+              receipt: { ntn: receipt?.ntn || undefined, strn: receipt?.strn || undefined, footer: receipt?.footer || undefined, showVerificationQr: receipt?.showVerificationQr === true },
+              kitchen: { layout: saved?.kitchen?.layout ?? DEFAULT_SETTINGS.kitchen.layout },
               appearance: { theme: 'indigo', mode: 'light', sidebar: 'plain', ...saved?.appearance },
               updatedAt: saved?.updatedAt ? new Date(saved.updatedAt).toISOString() : undefined,
             },

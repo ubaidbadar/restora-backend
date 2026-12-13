@@ -20,6 +20,7 @@ import { runWithTenant, runWithoutTenant } from '../middlewares/tenant_context';
 import onOrderEvent from '../services/order_events';
 import notifyStaff from '../services/push';
 import type TableOrder from '../../site/types/table_order';
+import sortMenuItems from '../utils/sort_menu_items';
 
 export async function getPublicMenu(c: Context) {
   const menu = await findPublicMenu(codeOf(c));
@@ -88,10 +89,9 @@ export async function findPublicMenu(code: string | undefined) {
       const r = await runWithoutTenant(() => Restaurant.findById(restaurantId));
       const b = await Branch.findById(branchId);
       if (!r || !b || b.isActive === false) return [null, null, [], [], [], []] as const;
-      const cats = await MenuCategory.find({}).sort({ sortOrder: 1 });
+      const cats = await MenuCategory.find({}).sort({ sortOrder: 1, createdAt: 1, _id: 1 });
       const groups = await AddonGroup.find({}).sort({ createdAt: 1 });
-      // Hidden dishes too: a deal can hold a dish that is not sold on its own.
-      const rawItems = await MenuItem.find({}).sort({ createdAt: 1 });
+      const rawItems = sortMenuItems(await MenuItem.find({}), cats);
       const today = dayKey();
       const tableId = String(table._id);
       const activeOrders = await Order.find({
@@ -107,6 +107,30 @@ export async function findPublicMenu(code: string | undefined) {
   );
 
   if (!restaurant || !branch) return 'closed';
+
+  const publicItems = items.filter((item) => !item.hidden && item.includes.every((part) => {
+    const dish = items.find((candidate) => String(candidate._id) === part.itemId);
+    return Boolean(dish && !dish.hidden);
+  }));
+
+  // A component stays in the guest menu if it has a size of its own; hide it only when every size is already
+  // bundled in a deal that guests can order now. E.g. keep the full karahi when a deal contains only half.
+  const bundledSizes = new Set<string>();
+  for (const deal of publicItems) {
+    if (!deal.includes.length || !onSale(deal) || deal.soldOutBranchIds.includes(branchId)) continue;
+    const parts = deal.includes.flatMap((part) => {
+      const dish = publicItems.find((item) => String(item._id) === part.itemId);
+      const size = part.sizeId
+        ? dish?.sizes.find((candidate) => String(candidate._id) === part.sizeId)
+        : dish?.sizes[0];
+      return dish && !dish.soldOutBranchIds.includes(branchId) && size ? [{ dish, size }] : [];
+    });
+    if (parts.length !== deal.includes.length) continue;
+    for (const { dish, size } of parts) bundledSizes.add(`${String(dish._id)}:${String(size._id)}`);
+  }
+  const visibleItems = publicItems.filter((item) =>
+    item.includes.length > 0 || !item.sizes.length || !item.sizes.every((size) => bundledSizes.has(`${String(item._id)}:${String(size._id)}`))
+  );
 
   return {
     restaurant: {
@@ -136,9 +160,7 @@ export async function findPublicMenu(code: string | undefined) {
         price: o.price,
       })),
     })),
-    items: items
-      .filter((it) => !it.hidden)
-      .map((it) => {
+    items: visibleItems.map((it) => {
         const parts = it.includes.map((part) => ({ part, dish: items.find((dish) => String(dish._id) === part.itemId) }));
         return {
           _id: String(it._id),
@@ -153,7 +175,7 @@ export async function findPublicMenu(code: string | undefined) {
             price: s.price,
           })),
           addonGroupIds: it.addonGroupIds,
-          // A deal: what is in it, by name. It is sold out when any of its dishes is.
+          // A deal: what is in it, by name. Hidden or sold-out component dishes make the deal unavailable.
           includes: parts.length
             ? parts.map(({ part, dish }) => ({ name: dish?.name ?? '', sizeName: dish?.sizes.find((s) => String(s._id) === part.sizeId)?.name || undefined, qty: part.qty }))
             : undefined,

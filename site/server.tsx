@@ -9,6 +9,12 @@ import SiteLayout from './hoc/site_layout';
 import NotFoundPage from './pages/not_found_page';
 import TableNotFoundPage from './pages/table_not_found_page';
 import TablePage from './pages/table_page';
+import InvoicePage from './pages/invoice_page';
+import Order from '../src/models/order';
+import Restaurant from '../src/models/restaurant';
+import Branch from '../src/models/branch';
+import { runWithoutTenant, runWithTenant } from '../src/middlewares/tenant_context';
+import rateLimit from '../src/middlewares/rate_limit';
 import type PageData from './types/page_data';
 import type PageMeta from './types/page_meta';
 import type SiteAssets from './types/site_assets';
@@ -111,6 +117,33 @@ site.get('/t/:code/orders', publicMenuController.getOrders);
 site.get('/t/:restaurant/:table/orders', publicMenuController.getOrders);
 site.get('/t/:code', tablePage);
 site.get('/t/:restaurant/:table', tablePage);
+
+// The link is a capability to view one sanitized invoice, never a customer or tenant login.
+site.get('/v/:code', rateLimit({ scope: 'invoice-verification', limit: 30, windowMs: 60_000 }), async (c) => {
+  if (!isSite(c)) return c.notFound();
+  c.header('Cache-Control', 'no-store');
+  c.header('Referrer-Policy', 'no-referrer');
+  c.header('X-Robots-Tag', 'noindex, nofollow');
+  const code = c.req.param('code');
+  const order = /^[A-Za-z0-9_-]{22}$/.test(code) ? await runWithoutTenant(() =>
+    Order.findOne({ verificationCode: code }).select({
+      restaurantId: 1, branchId: 1, dailyToken: 1, createdAt: 1, editedAt: 1,
+      status: 1, paymentStatus: 1, paymentMethod: 1, subtotal: 1, discount: 1,
+      tax: 1, taxRate: 1, deliveryFee: 1, serviceCharge: 1, total: 1,
+      'items.name': 1, 'items.qty': 1, 'items.price': 1, 'items.sizeName': 1,
+      'items.addons.name': 1, 'items.includes.name': 1, 'items.includes.qty': 1,
+      'items.includes.sizeName': 1,
+    }).lean()) : null;
+  const restaurant = order?.restaurantId ? await runWithoutTenant(() =>
+    Restaurant.findById(order.restaurantId).select({ name: 1, status: 1 }).lean()) : null;
+  const branch = order?.restaurantId ? await runWithTenant(order.restaurantId, () =>
+    Branch.findById(order.branchId).select({ name: 1 }).lean()) : null;
+  if (!order || !restaurant || restaurant.status === 'deleting' || !branch) {
+    return html(c, await renderHtml({ title: 'Invoice not found', noindex: true }, <InvoicePage />), 404, 'no-store');
+  }
+  return html(c, await renderHtml({ title: 'Invoice verification', noindex: true },
+    <InvoicePage order={order} restaurant={restaurant.name} branch={branch.name} />), 200, 'no-store');
+});
 
 const text = (type: string, make: () => string) => (c: Context) => (isSite(c) ? c.body(make(), 200, { 'Content-Type': type, 'Cache-Control': 'public, max-age=0, must-revalidate' }) : c.notFound());
 site.get('/robots.txt', text('text/plain; charset=utf-8', robotsTxt));
