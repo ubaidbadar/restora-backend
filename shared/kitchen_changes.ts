@@ -7,15 +7,17 @@ export interface KitchenLine {
   name: string;
   qty: number;
   sizeId?: string;
+  sizeName?: string;
   addonIds?: string[];
+  addons?: { name: string }[];
   note?: string;
 }
 
 /** The same dish when it is the same item, size, add-ons and note. */
 const lineKey = (item: KitchenLine) => [
   item.itemId,
-  item.sizeId ?? '',
-  [...(item.addonIds ?? [])].sort().join(','),
+  item.sizeId ?? item.sizeName ?? '',
+  (item.addonIds?.length ? [...item.addonIds] : (item.addons ?? []).map(addon => addon.name)).sort().join(','),
   item.note ?? '',
 ].join('|');
 
