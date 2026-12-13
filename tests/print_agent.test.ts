@@ -12,6 +12,7 @@ let branchId: string;
 let food: Json;
 let drinks: Json;
 let karahi: Json;
+let naan: Json;
 let coke: Json;
 let agent: Json;
 let token: string;
@@ -37,6 +38,7 @@ beforeAll(async () => {
   food = (await post('/api/v1/menu/categories', { name: 'Mains' })).body;
   drinks = (await post('/api/v1/menu/categories', { name: 'Drinks' })).body;
   karahi = (await post('/api/v1/menu/items', { categoryId: food._id, name: 'Chicken Karahi', sizes: [{ price: 1400 }] })).body;
+  naan = (await post('/api/v1/menu/items', { categoryId: food._id, name: 'Roghni Naan', sizes: [{ price: 80 }] })).body;
   coke = (await post('/api/v1/menu/items', { categoryId: drinks._id, name: 'Coke', sizes: [{ price: 120 }] })).body;
 });
 
@@ -101,6 +103,14 @@ describe('Print agents', () => {
     expect(receipt.status).toBe(200);
     const kitchen = await post(`/api/v1/print-agents/${agent._id}/printers/${encodeURIComponent('Kitchen Star')}`, { label: 'Kitchen', prints: ['kitchen'], categoryIds: [food._id], width: 32, copies: 2 }, 'PATCH');
     expect(kitchen.body.printers[1]).toMatchObject({ label: 'Kitchen', categoryIds: [food._id], width: 32, copies: 2 });
+
+    const saved = await post('/settings', { kitchen: { layout: 'lite' } }, 'PATCH');
+    expect(saved.status).toBe(200);
+    expect(saved.body.kitchen).toMatchObject({ layout: 'lite' });
+    const sample = (await placeOrder([{ itemId: karahi._id, qty: 1 }])).body;
+    const sampleJob = (await agentGet('/jobs')).body.find((job: Json) => job.order._id === sample._id && job.kind === 'kitchen');
+    expect(sampleJob.header.kitchenLayout).toBe('lite');
+    await app.request(`/api/v1/print-agent/jobs/${sampleJob._id}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ status: 'printed' }) });
 
     const missing = await post(`/api/v1/print-agents/${agent._id}/printers/Nope`, { label: 'X', prints: [], categoryIds: [], width: 48, copies: 1 }, 'PATCH');
     expect(missing.status).toBe(404);
@@ -175,18 +185,18 @@ describe('Print agents', () => {
 
   it('prints only what changed for the kitchen when an order is edited, and CANCEL when it is cancelled', async () => {
     const daal = (await post('/api/v1/menu/items', { categoryId: food._id, name: 'Daal', sizes: [{ price: 500 }] })).body;
-    const order = (await placeOrder([{ itemId: karahi._id, qty: 2 }, { itemId: coke._id, qty: 1 }])).body;
+    const order = (await placeOrder([{ itemId: karahi._id, qty: 2 }, { itemId: coke._id, qty: 1 }, { itemId: naan._id, qty: 2 }])).body;
     const sizeOf = (itemId: string) => order.items.find((item: Json) => item.itemId === itemId)?.sizeId;
     const kitchenSlips = async () => (await agentGet('/jobs')).body.filter((j: Json) => j.kind === 'kitchen' && j.order._id === order._id);
     expect(await kitchenSlips()).toHaveLength(1);
 
-    const edited = await post(`/api/v1/orders/${order._id}`, { type: 'takeaway', items: [{ itemId: karahi._id, sizeId: sizeOf(karahi._id), qty: 1 }, { itemId: daal._id, qty: 2 }] }, 'PUT');
+    const edited = await post(`/api/v1/orders/${order._id}`, { type: 'takeaway', items: [{ itemId: karahi._id, sizeId: sizeOf(karahi._id), qty: 1 }, { itemId: daal._id, qty: 2 }, { itemId: naan._id, sizeId: sizeOf(naan._id), qty: 2 }] }, 'PUT');
     expect(edited.status).toBe(200);
     const [, changed] = await kitchenSlips();
     expect(changed.order.dailyToken).toBe(`${order.dailyToken} CHANGED`);
     expect(changed.orderKey).not.toBe(order._id);
     // The Coke left too, but this printer only makes the mains.
-    expect(changed.order.items.map((item: Json) => `${item.qty}x ${item.name}`)).toEqual(['2x CANCEL Chicken Karahi', '1x NEW Chicken Karahi', '2x NEW Daal']);
+    expect(changed.order.items.map((item: Json) => `${item.qty}x ${item.name}`)).toEqual(['2x CANCEL Chicken Karahi', '1x NEW Chicken Karahi', '2x NEW Daal', '2x ALREADY SENT Roghni Naan']);
 
     // Only the customer changed: nothing for the kitchen.
     await post(`/api/v1/orders/${order._id}`, { type: 'takeaway', items: edited.body.items.map((item: Json) => ({ itemId: item.itemId, sizeId: item.sizeId, qty: item.qty })), discount: 0 }, 'PUT');
@@ -206,7 +216,7 @@ describe('Print agents', () => {
     expect(slips[2].order.dailyToken).toBe(`${order.dailyToken} CANCELLED`);
     // The agent prints who cancelled it and why.
     expect(slips[2].order.cancellation).toMatchObject({ reason: 'customer_left', byName: 'Print Owner' });
-    expect(slips[2].order.items.map((item: Json) => `${item.qty}x ${item.name}`)).toEqual(['1x CANCEL Chicken Karahi', '2x CANCEL Daal']);
+    expect(slips[2].order.items.map((item: Json) => `${item.qty}x ${item.name}`)).toEqual(['1x CANCEL Chicken Karahi', '2x CANCEL Daal', '2x CANCEL Roghni Naan']);
 
     // The order's history: the edit with each dish's count before and after, then the cancel. Saving it unchanged added nothing.
     const timeline = (await (await app.request(`/api/v1/orders/${order._id}/timeline`, { headers })).json()) as Json[];
