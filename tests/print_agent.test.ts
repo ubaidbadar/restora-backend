@@ -104,7 +104,7 @@ describe('Print agents', () => {
     const kitchen = await post(`/api/v1/print-agents/${agent._id}/printers/${encodeURIComponent('Kitchen Star')}`, { label: 'Kitchen', prints: ['kitchen'], categoryIds: [food._id], width: 32, copies: 2 }, 'PATCH');
     expect(kitchen.body.printers[1]).toMatchObject({ label: 'Kitchen', categoryIds: [food._id], width: 32, copies: 2 });
 
-    const saved = await post('/settings', { kitchen: { layout: 'lite' } }, 'PATCH');
+    const saved = await post('/api/v1/settings', { kitchen: { layout: 'lite' } }, 'PATCH');
     expect(saved.status).toBe(200);
     expect(saved.body.kitchen).toMatchObject({ layout: 'lite' });
     const sample = (await placeOrder([{ itemId: karahi._id, qty: 1 }])).body;
