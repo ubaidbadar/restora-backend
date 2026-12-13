@@ -268,6 +268,50 @@ describe('Print agents', () => {
     expect(byName['EPSON TM-T20'].present).toBe(false);
   });
 
+
+  it('does not send an unchanged-only update to a station that has no changed dishes', async () => {
+    const barAgent = (await post('/api/v1/print-agents', { name: 'Bar PC', client: 'desktop' })).body;
+    const paired = (await post('/api/v1/print-agent/pair', {
+      code: barAgent.pairing.code, client: 'desktop', version: '0.1.0', printers: ['Bar Station'],
+    }, 'POST', { Cookie: '' })).body;
+    await post('/api/v1/print-agents/' + barAgent._id + '/printers/' + encodeURIComponent('Bar Station'), {
+      label: 'Bar', prints: ['kitchen'], categoryIds: [drinks._id], width: 32, copies: 1,
+    }, 'PATCH');
+    const barGet = async () => {
+      const res = await app.request('/api/v1/print-agent/jobs', { headers: { Authorization: 'Bearer ' + paired.token } });
+      return (await res.json()) as Json[];
+    };
+
+    const order = (await placeOrder([{ itemId: karahi._id, qty: 1 }, { itemId: coke._id, qty: 1 }])).body;
+    const initial = await barGet();
+    expect(initial).toHaveLength(1);
+    expect(initial[0].order.items.map((line: Json) => line.name)).toEqual(['Coke']);
+    await app.request('/api/v1/print-agent/jobs/' + initial[0]._id, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + paired.token },
+      body: JSON.stringify({ status: 'printed' }),
+    });
+
+    await post('/api/v1/orders/' + order._id, {
+      type: 'takeaway',
+      items: [
+        { itemId: karahi._id, sizeId: order.items.find((line: Json) => line.itemId === karahi._id)?.sizeId, qty: 2 },
+        { itemId: coke._id, sizeId: order.items.find((line: Json) => line.itemId === coke._id)?.sizeId, qty: 1 },
+      ],
+    }, 'PUT');
+    expect(await barGet()).toEqual([]);
+
+    const mainJobs = (await agentGet('/jobs')).body.filter((job: Json) => job.order._id === order._id);
+    for (const job of mainJobs) {
+      await app.request('/api/v1/print-agent/jobs/' + job._id, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+        body: JSON.stringify({ status: 'printed' }),
+      });
+    }
+    await post('/api/v1/print-agents/' + barAgent._id, {}, 'DELETE');
+  });
+
   it('stores additive health and WPP without changing the legacy printers array', async () => {
     const report = {
       printers: ['Kitchen Star', 'Bar Star'],
