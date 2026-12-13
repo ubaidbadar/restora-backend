@@ -23,6 +23,7 @@ export default async function queuePrintJobs(
 ) {
   const lines = change?.items ?? order.items;
   if (!lines.length) return 0;
+  if (kind === 'kitchen' && change && lines.every(item => item.name.startsWith('ALREADY SENT '))) return 0;
   const itemIds = lines.map((item) => toObjectId(item.itemId)).filter((id) => id !== null);
   const agents = await PrintAgent.aggregate<{ _id: unknown; printers: IPrinter[]; dishes: { _id: unknown; categoryId: string }[] }>([
     { $match: { branchId: order.branchId, client: 'desktop', // Automatic kitchen slips retain offline delivery. Manual jobs need a recent heartbeat.
@@ -47,6 +48,8 @@ export default async function queuePrintJobs(
         // A kitchen printer with categories gets only their dishes; a slip with no dish is not printed.
         const items = kind === 'kitchen' && printer.categoryIds.length ? lines.filter((item) => printer.categoryIds.includes(categoryOf(item.itemId, agent.dishes) ?? '')) : lines;
         if (!items.length) return [];
+        // A station sees unchanged dishes only for context when at least one of its own dishes changed.
+        if (kind === 'kitchen' && change && items.every(item => item.name.startsWith('ALREADY SENT '))) return [];
         const agentId = String(agent._id);
         return [
           {
