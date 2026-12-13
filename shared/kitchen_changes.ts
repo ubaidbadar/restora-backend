@@ -14,7 +14,7 @@ export interface KitchenLine {
 }
 
 /** The same dish when it is the same item, size, add-ons and note. */
-const lineKey = (item: KitchenLine) => [
+export const kitchenLineKey = (item: KitchenLine) => [
   item.itemId,
   item.sizeId ?? item.sizeName ?? '',
   (item.addonIds?.length ? [...item.addonIds] : (item.addons ?? []).map(addon => addon.name)).sort().join(','),
@@ -26,7 +26,7 @@ export default function kitchenChanges<T extends KitchenLine>(before: readonly T
     const lines = new Map<string, { item: T; qty: number }>();
     // JSON cloning turns Mongoose subdocuments into plain objects and also avoids mutating either input array.
     for (const item of JSON.parse(JSON.stringify(items)) as T[]) {
-      const key = lineKey(item);
+      const key = kitchenLineKey(item);
       const line = lines.get(key);
       if (line) line.qty += item.qty;
       else lines.set(key, { item, qty: item.qty });
