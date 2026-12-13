@@ -1,3 +1,4 @@
+import type { OrderPayment } from '../validations/order_payment';
 import { orderTransitionConditions } from '../utils/order_status_transition';
 import type { Context } from 'hono';
 import { streamSSE } from 'hono/streaming';
@@ -68,7 +69,7 @@ async function recordCustomerOrder(order: IOrder, byName: string | undefined, se
   if (order.paymentStatus === 'khata') {
     await applyKhata({
       customerId: order.customerId,
-      delta: order.total,
+      delta: order.payments?.find(part => part.method === 'khata')?.amount ?? order.total,
       type: 'order',
       orderToken: order.dailyToken,
       byName,
@@ -674,20 +675,15 @@ export async function updateOrderStatus(c: Context) {
 
 export async function recordPayment(c: Context) {
   const id = c.req.param('id') ?? '';
-  const { paymentMethod, paymentStatus = 'paid', discount, deliveryFee, paymentRequestId } = c.get('validatedJson') as {
-    paymentMethod: PaymentMethod;
-    paymentStatus?: 'paid' | 'khata';
-    paymentRequestId?: string;
-    discount?: number;
-    deliveryFee?: number;
-  };
+  const { paymentMethod, paymentStatus, discount, deliveryFee, paymentRequestId, payments } =
+    c.get('validatedJson') as OrderPayment;
   const user = c.get('user');
 
   const order = await Order.findOne(scopedOrderId(c, id)).catch(() => null);
   if (!order) {
     return c.json({ message: 'Order not found' }, 404);
   }
-  const paymentRequestFingerprint = JSON.stringify([paymentMethod, paymentStatus, discount ?? null, deliveryFee ?? null]);
+  const paymentRequestFingerprint = JSON.stringify([paymentMethod, paymentStatus, discount ?? null, deliveryFee ?? null, ...(payments ? [payments] : [])]);
   // An exact retry returns the already-recorded result without touching the customer ledger or audit log.
   if (paymentRequestId && order.paymentRequestId === paymentRequestId) {
     if (order.paymentRequestFingerprint !== paymentRequestFingerprint) return c.json({ message: 'Payment retry does not match the original request' }, 409);
@@ -713,14 +709,23 @@ export async function recordPayment(c: Context) {
   const appliedDelivery = order.type === 'delivery' ? (deliveryFee ?? order.deliveryFee) : 0;
   const totals = calcTotals(order.items, discount ?? order.discount, taxRate, appliedDelivery, order.type === 'dine_in' ? order.serviceChargeType : undefined, order.serviceChargeValue ?? 0);
 
+  if (payments) {
+    const [first, second] = payments;
+    if (first.amount + second.amount !== totals.total) return c.json({ message: 'Payment amounts must equal the current order total' }, 409);
+    if (taxRateFor(c, second.method === 'khata' ? 'cash' : second.method) !== taxRate) {
+      return c.json({ message: 'Both parts must have the same tax rate' }, 400);
+    }
+  }
+
   const updated = await runInTransaction(async (session) => {
     // Only an unpaid order can be paid, checked in the same write, so a double tap cannot charge twice.
     const paid = await Order.findOneAndUpdate(
-      { ...scopedOrderId(c, id), paymentStatus: 'unpaid', status: { $ne: 'cancelled' } },
+      { ...scopedOrderId(c, id), paymentStatus: 'unpaid', status: { $ne: 'cancelled' }, ...(payments ? { updatedAt: order.updatedAt } : {}) },
       {
         $set: {
           paymentMethod,
           paymentStatus,
+          ...(payments && { payments }),
           ...(paymentRequestId ? { paymentRequestId, paymentRequestFingerprint } : {}),
           discount: totals.discount,
           deliveryFee: appliedDelivery,
@@ -743,7 +748,7 @@ export async function recordPayment(c: Context) {
     target: { type: 'order', id, label: `#${order.dailyToken}` },
     changes: {
       before: { discount: order.discount, deliveryFee: order.deliveryFee, serviceCharge: order.serviceCharge, total: order.total },
-      after: { paymentMethod, paymentStatus, discount: updated.discount, deliveryFee: updated.deliveryFee, serviceCharge: updated.serviceCharge, tax: updated.tax, total: updated.total },
+      after: { paymentMethod, paymentStatus, ...(payments && { payments }), discount: updated.discount, deliveryFee: updated.deliveryFee, serviceCharge: updated.serviceCharge, tax: updated.tax, total: updated.total },
     },
   });
 
@@ -945,7 +950,7 @@ export async function cancelOrder(c: Context) {
     if (order.customerId && order.paymentStatus === 'khata') {
       await applyKhata({
         customerId: order.customerId,
-        delta: -order.total,
+        delta: -(order.payments?.find(part => part.method === 'khata')?.amount ?? order.total),
         type: 'reversal',
         orderToken: order.dailyToken,
         note: `Order #${order.dailyToken} cancelled`,
