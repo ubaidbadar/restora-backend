@@ -178,6 +178,20 @@ describe('Hardening', () => {
     expect(await totalIn(b.restaurantId)).toEqual([]);
   });
 
+  it('includes open orders in customer activity without increasing billed totals', async () => {
+    const profile = async () => (await (await api(a, 'GET', `/customers/${customerId}`)).json()) as Json;
+    const before = await profile();
+    const order = (await (await api(a, 'POST', '/orders', {
+      type: 'takeaway', customerId, items: [{ itemId: dishId, addonIds: [], qty: 1 }], paymentStatus: 'unpaid',
+    })).json()) as Json;
+    const open = await profile();
+    expect(open.visitCount).toBe(before.visitCount + 1);
+    expect(open.lastVisitAt).toBe(order.createdAt);
+    expect(open.totalSpent).toBe(before.totalSpent);
+    await api(a, 'POST', `/orders/${order._id}/cancel`, {});
+    expect((await profile()).visitCount).toBe(before.visitCount);
+  });
+
   it('charges an order once, even when paid twice', async () => {
     const order = (await (await api(a, 'POST', '/orders', { type: 'takeaway', customerId, items: [{ itemId: dishId, addonIds: [], qty: 1 }], paymentStatus: 'unpaid' })).json()) as Json;
     const first = await api(a, 'POST', `/orders/${order._id}/payment`, { paymentMethod: 'cash', paymentStatus: 'khata' });

@@ -16,6 +16,7 @@ function invoiceDate(value: Date | string | undefined): string {
   }).format(date);
 }
 function paymentLine(order: IOrder): string {
+  if (order.payments?.length) return order.payments.map(part => `${part.method}: Rs ${part.amount}`).join(' · ');
   if (order.paymentStatus === 'unpaid') return 'Payment: Not paid yet';
   if (order.paymentStatus === 'khata') return 'Payment: Added to customer account (Khata)';
   if (order.paymentStatus === 'paid') return 'Payment: Paid' + (order.paymentMethod ? ' via ' + order.paymentMethod : '');

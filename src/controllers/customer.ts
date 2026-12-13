@@ -1,4 +1,6 @@
 import type { Context } from 'hono';
+import { Types, type PipelineStage } from 'mongoose';
+import lookup from '../utils/lookup';
 import Customer from '../models/customer';
 import KhataEntry from '../models/khata_entry';
 import Order from '../models/order';
@@ -9,7 +11,29 @@ import runInTransaction from '../utils/transaction';
 import escapeRegex from '../utils/escape_regex';
 import applyKhata from '../utils/khata';
 
-
+// Include open orders immediately without moving billed totals or writing on a read.
+// The nested collection does not inherit Mongoose's restaurant middleware.
+const history: PipelineStage[] = [
+  { $set: { customerKey: { $toString: '$_id' } } },
+  ...lookup({
+    from: Order, localField: 'customerKey', foreignField: 'customerId', as: 'history',
+    let: { restaurant: '$restaurantId' },
+    pipeline: [
+      { $match: { $expr: { $eq: ['$restaurantId', '$$restaurant'] }, status: { $nin: ['pending', 'cancelled'] } } },
+      { $set: { hasArea: { $ne: [{ $ifNull: ['$area', ''] }, ''] } } },
+      { $group: {
+        _id: null, count: { $sum: 1 }, latest: { $max: '$createdAt' },
+        area: { $top: { sortBy: { hasArea: -1, createdAt: -1 }, output: '$area' } },
+      } },
+    ],
+  }),
+  { $set: {
+    visitCount: { $ifNull: [{ $first: '$history.count' }, 0] },
+    lastVisitAt: { $first: '$history.latest' },
+    lastDeliveryArea: { $first: '$history.area' },
+  } },
+  { $unset: ['customerKey', 'history', '__v'] },
+];
 
 export async function listCustomers(c: Context) {
   const query = c.req.query('q')?.trim().slice(0, 60);
@@ -31,20 +55,21 @@ export async function listCustomers(c: Context) {
     );
   }
 
-  if (segment === 'inactive') {
-    const thirtyDaysAgo = new Date(Date.now() - 30 * 86_400_000).toISOString();
-    conditions.push({ $or: [{ lastOrderAt: { $lte: thirtyDaysAgo } }, { lastOrderAt: { $exists: false } }] });
-  } else if (segment === 'vip') {
+  if (segment === 'vip') {
     conditions.push({ tags: { $in: ['VIP', 'vip', 'Vip'] } });
   } else if (segment === 'khata') {
     conditions.push({ khataBalance: { $gt: 0 } });
   }
 
   // Lists leave out addresses and notes; the profile has them.
-  const customers = await Customer.find(conditions.length ? { $and: conditions } : {})
-    .select('-addresses -notes')
-    .sort({ lastOrderAt: -1, createdAt: -1 })
-    .limit(1000);
+  const customers = await Customer.aggregate([
+    { $match: conditions.length ? { $and: conditions } : {} },
+    { $project: { addresses: 0, notes: 0 } },
+    ...history,
+    ...(segment === 'inactive' ? [{ $match: { $or: [{ lastVisitAt: { $lte: new Date(Date.now() - 30 * 86_400_000) } }, { visitCount: 0 }] } }] : []),
+    { $sort: { lastVisitAt: -1, createdAt: -1 } },
+    { $limit: 1000 },
+  ]);
 
   return c.json(customers);
 }
@@ -52,10 +77,9 @@ export async function listCustomers(c: Context) {
 export async function getCustomer(c: Context) {
   const id = c.req.param('id') ?? '';
   // Profile/detail response includes addresses and notes
-  const customer = await Customer.findById(id).catch(() => null);
-  if (!customer) {
-    return c.json({ message: 'Customer not found' }, 404);
-  }
+  if (!Types.ObjectId.isValid(id)) return c.json({ message: 'Customer not found' }, 404);
+  const [customer] = await Customer.aggregate([{ $match: { _id: new Types.ObjectId(id) } }, ...history]);
+  if (!customer) return c.json({ message: 'Customer not found' }, 404);
   return c.json(customer);
 }
 

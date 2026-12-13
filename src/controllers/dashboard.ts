@@ -7,6 +7,18 @@ import dayRange from '../utils/day_range';
 import lookup from '../utils/lookup';
 import { hasPermission } from '../middlewares/permission_guard';
 
+// Old orders have a single payment. Keep one sales row per order, even for two tenders.
+const collected = (methods: string[]) => ({
+  $sum: { $sum: { $map: {
+    input: { $ifNull: ['$payments', [{
+      method: { $cond: [{ $eq: ['$paymentStatus', 'paid'] }, '$paymentMethod', '$paymentStatus'] },
+      amount: '$total',
+    }]] },
+    as: 'part',
+    in: { $cond: [{ $in: ['$$part.method', methods] }, '$$part.amount', 0] },
+  } } },
+});
+
 export async function getDashboard(c: Context) {
   // The client asks `?scope=all` for every branch, `?scope=branch` for the active one.
   const wantsAll = c.req.query('scope') === 'all';
@@ -46,43 +58,9 @@ export async function getDashboard(c: Context) {
               _id: null,
               sales: { $sum: '$total' },
               orderCount: { $sum: 1 },
-              cash: {
-                $sum: {
-                  $cond: [
-                    {
-                      $and: [
-                        { $eq: ['$paymentMethod', 'cash'] },
-                        { $eq: ['$paymentStatus', 'paid'] },
-                      ],
-                    },
-                    '$total',
-                    0,
-                  ],
-                },
-              },
-              digital: {
-                $sum: {
-                  $cond: [
-                    {
-                      $and: [
-                        { $in: ['$paymentMethod', ['card', 'jazzcash', 'easypaisa', 'bank']] },
-                        { $eq: ['$paymentStatus', 'paid'] },
-                      ],
-                    },
-                    '$total',
-                    0,
-                  ],
-                },
-              },
-              notCollected: {
-                $sum: {
-                  $cond: [
-                    { $in: ['$paymentStatus', ['unpaid', 'khata']] },
-                    '$total',
-                    0,
-                  ],
-                },
-              },
+              cash: collected(['cash']),
+              digital: collected(['card', 'jazzcash', 'easypaisa', 'bank']),
+              notCollected: collected(['unpaid', 'khata']),
             },
           },
         ],
