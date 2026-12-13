@@ -1,4 +1,5 @@
 import mongoose, { Schema, type Document, type Model } from 'mongoose';
+import type { PaymentMethod } from '../constants/payment_methods';
 import tenantPlugin from './plugins/tenant_plugin';
 import randomToken from '../utils/random_token';
 import ORDER_STATUSES, { type OrderStatus } from '../constants/order_status';
@@ -64,6 +65,7 @@ export interface IOrder {
   serviceChargeValue?: number;
   serviceCharge: number;
   total: number;
+  payments?: { method: PaymentMethod | 'khata'; amount: number }[];
   paymentMethod?: 'cash' | 'card' | 'jazzcash' | 'easypaisa' | 'bank';
   paymentStatus: 'paid' | 'unpaid' | 'khata';
   /** Stable identity of a payment submission, used to reconcile a lost response. */
@@ -154,6 +156,7 @@ const OrderSchema = new Schema<IOrder>(
     serviceChargeValue: { type: Number, min: 0 },
     serviceCharge: { type: Number, required: true, default: 0 },
     total: { type: Number, required: true, default: 0 },
+    payments: { type: [new Schema({ method: { type: String, required: true }, amount: { type: Number, required: true, min: 1 } }, { _id: false })], default: undefined },
     paymentMethod: { type: String, enum: ['cash', 'card', 'jazzcash', 'easypaisa', 'bank'] },
     paymentStatus: { type: String, enum: ['paid', 'unpaid', 'khata'], default: 'unpaid', index: true },
     paymentRequestId: { type: String },
@@ -199,6 +202,7 @@ OrderSchema.index({ verificationCode: 1 }, { unique: true, partialFilterExpressi
 // Live updates on a standalone MongoDB read what changed lately (services/order_events).
 OrderSchema.index({ updatedAt: 1 });
 OrderSchema.index({ restaurantId: 1, branchId: 1, dayKey: 1, dailyToken: 1 });
+OrderSchema.index({ customerId: 1, restaurantId: 1, createdAt: -1 });
 OrderSchema.index({ restaurantId: 1, createdAt: -1 });
 // One order per device-made id: an order synced twice is saved once.
 OrderSchema.index({ restaurantId: 1, clientId: 1 }, { unique: true, partialFilterExpression: { clientId: { $type: 'string' } } });
