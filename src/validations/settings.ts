@@ -50,6 +50,7 @@ export const settingsUpdateSchema = z.object({
   taxByPaymentMethod: taxByPaymentMethodSchema.partial().optional(),
   whatsappTemplates: whatsappTemplatesSchema.partial().optional(),
   receipt: receiptSchema.partial().optional(),
+  kitchen: kitchenSchema.partial().optional(),
   appearance: appearanceSchema.partial().optional(),
 });
 
