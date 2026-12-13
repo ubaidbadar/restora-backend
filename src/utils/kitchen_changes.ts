@@ -23,14 +23,16 @@ export default function kitchenChanges(before: IOrderItem[], after: IOrderItem[]
   const now = count(after);
 
   // A line whose count changed is cut whole (all it had) and printed again with its new count, so the cook reads the
-  // count to make, never a sum. Lines that did not change are left off: the kitchen has them.
+  // count to make, never a sum. Unchanged lines are shown only as context on a slip for a station that has a real change.
   const cut: IOrderItem[] = [];
   const fresh: IOrderItem[] = [];
+  const sent: IOrderItem[] = [];
   for (const [key, { item, qty }] of was) {
     if ((now.get(key)?.qty ?? 0) !== qty) cut.push({ ...item, qty, name: `CANCEL ${item.name}` });
   }
   for (const [key, { item, qty }] of now) {
     if ((was.get(key)?.qty ?? 0) !== qty) fresh.push({ ...item, qty, name: `NEW ${item.name}` });
+    else sent.push({ ...item, qty, name: `ALREADY SENT ${item.name}` });
   }
-  return [...cut, ...fresh];
+  return [...cut, ...fresh, ...sent];
 }
