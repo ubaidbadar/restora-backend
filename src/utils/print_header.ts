@@ -19,5 +19,6 @@ export default function printHeader(c: Context) {
     strn: receipt?.strn || undefined,
     footer: receipt?.footer || undefined,
     showVerificationQr: receipt?.showVerificationQr === true,
+    kitchenLayout: workplace?.settings?.kitchen?.layout ?? 'standard',
   };
 }

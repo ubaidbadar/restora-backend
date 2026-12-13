@@ -17,6 +17,8 @@ const whatsappTemplatesSchema = z.object({
   reservation: z.string().trim(),
 });
 
+const kitchenSchema = z.object({ layout: z.enum(['standard', 'lite']) });
+
 const receiptSchema = z.object({
   ntn: z.string().trim().max(30, 'Up to 30 characters'),
   strn: z.string().trim().max(30, 'Up to 30 characters'),
@@ -37,6 +39,7 @@ export const settingsSchema = z.object({
   taxByPaymentMethod: taxByPaymentMethodSchema,
   whatsappTemplates: whatsappTemplatesSchema,
   receipt: receiptSchema.partial().optional(),
+  kitchen: kitchenSchema.partial().optional(),
   appearance: appearanceSchema.partial().optional(),
 });
 
@@ -47,6 +50,7 @@ export const settingsUpdateSchema = z.object({
   taxByPaymentMethod: taxByPaymentMethodSchema.partial().optional(),
   whatsappTemplates: whatsappTemplatesSchema.partial().optional(),
   receipt: receiptSchema.partial().optional(),
+  kitchen: kitchenSchema.partial().optional(),
   appearance: appearanceSchema.partial().optional(),
 });
 
