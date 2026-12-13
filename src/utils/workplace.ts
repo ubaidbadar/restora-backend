@@ -194,6 +194,7 @@ export async function sessionWorkplace(userId: string, session: { token: string;
 const DEFAULT_SETTINGS = {
   taxByPaymentMethod: { cash: 16, card: 5, jazzcash: 5, easypaisa: 5, bank: 5 },
   whatsappTemplates: { winback: '', reservation: '' },
+  kitchen: { layout: 'standard' as const },
 };
 
 /** `/me` from what is already loaded: no database work. */
@@ -230,6 +231,7 @@ export function toMe({ user, via, device, workplace, restaurants }: { user: Omit
               taxByPaymentMethod: { ...DEFAULT_SETTINGS.taxByPaymentMethod, ...saved?.taxByPaymentMethod },
               whatsappTemplates: { ...DEFAULT_SETTINGS.whatsappTemplates, ...saved?.whatsappTemplates },
               receipt: { ntn: receipt?.ntn || undefined, strn: receipt?.strn || undefined, footer: receipt?.footer || undefined, showVerificationQr: receipt?.showVerificationQr === true },
+              kitchen: { layout: saved?.kitchen?.layout ?? DEFAULT_SETTINGS.kitchen.layout },
               appearance: { theme: 'indigo', mode: 'light', sidebar: 'plain', ...saved?.appearance },
               updatedAt: saved?.updatedAt ? new Date(saved.updatedAt).toISOString() : undefined,
             },
