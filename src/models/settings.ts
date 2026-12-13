@@ -15,6 +15,7 @@ export interface ISettings {
   whatsappTemplates?: Record<TemplateKey, string>;
   /** Printed on customer receipts; each line is left off while empty. */
   receipt?: { ntn?: string; strn?: string; footer?: string; showVerificationQr?: boolean };
+  kitchen?: { layout?: 'standard' | 'lite' };
   /** The restaurant's theme, light or dark, and sidebar (see shared/restaurant_settings). */
   appearance?: { theme?: string; mode?: string; sidebar?: string };
   updatedAt?: string;
@@ -41,6 +42,7 @@ const SettingsSchema = new Schema<ISettings>(
       footer: { type: String, trim: true },
       showVerificationQr: { type: Boolean, default: false },
     },
+    kitchen: { layout: { type: String, enum: ['standard', 'lite'], default: 'standard' } },
     appearance: {
       theme: { type: String, enum: ['indigo', 'saffron', 'emerald', 'ocean', 'bordeaux', 'onyx'], default: 'indigo' },
       mode: { type: String, enum: ['light', 'dark', 'system'], default: 'light' },
@@ -92,6 +94,7 @@ export function restaurantSettingsSnapshot(saved?: Partial<StoredRestaurantSetti
     taxByPaymentMethod: { ...defaults.taxByPaymentMethod!, ...saved?.taxByPaymentMethod },
     whatsappTemplates: { ...defaults.whatsappTemplates!, ...saved?.whatsappTemplates },
     receipt: { showVerificationQr: false, ...saved?.receipt },
+    kitchen: { layout: saved?.kitchen?.layout ?? 'standard' },
     appearance: { theme: 'indigo', mode: 'light', sidebar: 'plain', ...saved?.appearance },
     ...(saved?.updatedAt && { updatedAt: new Date(saved.updatedAt).toISOString() }),
   };
