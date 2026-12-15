@@ -10,6 +10,7 @@ export interface IPrinter {
   /** Kitchen slips only: just the dishes of these menu categories. Empty: every dish. */
   categoryIds: string[];
   /** Characters per line: 48 on an 80 mm roll, 32 on 58 mm. */
+  calibration?: { darkerText: boolean; margins: { top: number; bottom: number; left: number; right: number } };
   width: 48 | 32;
   copies: number;
   /** False when Windows no longer lists it. */
@@ -52,6 +53,13 @@ const PrinterSchema = new Schema<IPrinter>(
     label: { type: String, required: true, trim: true },
     prints: { type: [String], enum: ['kitchen', 'receipt'], default: [] },
     categoryIds: { type: [String], default: [] },
+    calibration: {
+      type: new Schema({
+        darkerText: { type: Boolean, required: true },
+        margins: { top: Number, bottom: Number, left: Number, right: Number },
+      }, { _id: false }),
+      default: undefined,
+    },
     width: { type: Number, enum: [48, 32], default: 48 },
     copies: { type: Number, default: 1, min: 1, max: 5 },
     present: { type: Boolean, default: true },

@@ -5,7 +5,13 @@ export const printAgentCreateSchema = z.object({
   client: z.enum(['desktop', 'legacy']).default('legacy'),
 });
 
+const margin = (max: number) => z.number().min(0).max(max).multipleOf(0.1);
+
 export const printerUpdateSchema = z.object({
+  calibration: z.object({
+    darkerText: z.boolean(),
+    margins: z.object({ top: margin(10), bottom: margin(10), left: margin(8), right: margin(8) }),
+  }).optional(),
   label: z.string().trim().min(1, 'Name this printer, e.g. Kitchen').max(30),
   prints: z.array(z.enum(['kitchen', 'receipt'])).default([]),
   categoryIds: z.array(z.string()).default([]),
