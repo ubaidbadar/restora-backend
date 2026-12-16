@@ -1,6 +1,8 @@
 import { expo } from '@better-auth/expo';
 import { betterAuth } from 'better-auth';
 import { mongodbAdapter } from 'better-auth/adapters/mongodb';
+import { deviceAuthorization } from 'better-auth/plugins';
+import { setSessionCookie } from 'better-auth/cookies';
 import { emailOTP } from 'better-auth/plugins/email-otp';
 import { multiSession } from 'better-auth/plugins/multi-session';
 import { createAuthMiddleware } from 'better-auth/api';
@@ -129,6 +131,16 @@ function createAuth() {
     },
     hooks: {
       after: createAuthMiddleware(async (ctx) => {
+        // The Windows client uses the same HttpOnly session as the web app.
+        // The browser approves a device code. Never pass a session token through a URL.
+        if (ctx.path === '/device/token') {
+          const result = ctx.context.returned as { access_token?: string } | undefined;
+          if (!result?.access_token) return;
+          const session = await ctx.context.internalAdapter.findSession(result.access_token);
+          if (!session) return ctx.json({ error: 'expired_token' }, { status: 400 });
+          await setSessionCookie(ctx, session);
+          return ctx.json({ signedIn: true });
+        }
         if (!CARRY_ME.has(ctx.path)) return;
         const returned = ctx.context.returned;
         const started = ctx.context.newSession;
@@ -149,6 +161,10 @@ function createAuth() {
       '/email-otp/change-email',
     ],
     plugins: [
+      deviceAuthorization({
+        verificationUri: '/desktop-login',
+        validateClient: (clientId) => clientId === 'restora-windows',
+      }),
       multiSession(),
       expo(),
       // Codes are made in the two senders above; the plugin checks them. Only a hash is stored, 5 wrong tries end a code.
