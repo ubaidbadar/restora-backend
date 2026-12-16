@@ -167,3 +167,27 @@ describe('Google sign-in', () => {
     expect(((await res.json()) as Json).me.user.email).toBe(email);
   });
 });
+
+describe('Windows sign-in approval', () => {
+  it('rejects unregistered apps and requires explicit approval before setting a desktop cookie', async () => {
+    const client_id = 'restora-windows';
+    expect((await post('/device/code', { client_id: 'unknown-client' })).ok).toBe(false);
+    const issue = await post('/device/code', { client_id });
+    expect(issue.status).toBe(200);
+    const { user_code, device_code } = await issue.json() as { user_code: string; device_code: string };
+    const userCode = user_code.replace(/-/g, '');
+    expect((await post('/device/approve', { userCode })).ok).toBe(false);
+    const login = await google(idToken({ email: 'desktop-approval@example.org' }));
+    const cookie = login.headers.getSetCookie().map(line => line.split(';')[0]).join('; ');
+    const headers = { 'Content-Type': 'application/json', Origin: 'http://localhost:3000', Cookie: cookie };
+    const details = await app.request('/api/v1/auth/device?user_code=' + encodeURIComponent(userCode), { headers });
+    expect(await details.json()).toMatchObject({ client_id });
+    const approved = await app.request('/api/v1/auth/device/approve', { method: 'POST', headers, body: JSON.stringify({ userCode }) });
+    expect(approved.ok).toBe(true);
+    const exchange = () => post('/device/token', { client_id, device_code, grant_type: 'urn:ietf:params:oauth:grant-type:device_code' });
+    const result = await exchange();
+    expect(await result.json()).toEqual({ signedIn: true });
+    expect(result.headers.get('set-cookie')).toMatch(/HttpOnly/i);
+    expect((await exchange()).ok).toBe(false);
+  });
+});
