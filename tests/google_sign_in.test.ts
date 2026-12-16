@@ -169,6 +169,19 @@ describe('Google sign-in', () => {
 });
 
 describe('Windows sign-in approval', () => {
+  it('answers the Windows poll with a pending state and no session before approval', async () => {
+    const client_id = 'restora-windows';
+    const issue = await post('/device/code', { client_id });
+    const code = await issue.json() as { device_code: string; user_code: string; expires_in: number };
+    expect(code.expires_in).toBeGreaterThan(0);
+    const poll = await post('/device/token', {
+      client_id, device_code: code.device_code, grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
+    });
+    expect(poll.status).toBe(400);
+    expect(await poll.json()).toMatchObject({ error: 'authorization_pending' });
+    expect(poll.headers.get('set-cookie')).toBeNull();
+  });
+
   it('rejects unregistered apps and requires explicit approval before setting a desktop cookie', async () => {
     const client_id = 'restora-windows';
     expect((await post('/device/code', { client_id: 'unknown-client' })).ok).toBe(false);
