@@ -138,7 +138,7 @@ function createAuth() {
           if (!result?.access_token) return;
           const session = await ctx.context.internalAdapter.findSession(result.access_token);
           if (!session) return ctx.json({ error: 'expired_token' }, { status: 400 });
-          if (!ctx.context.newSession) await setSessionCookie(ctx, session);
+          await setSessionCookie(ctx, session);
           return ctx.json({ signedIn: true });
         }
         if (!CARRY_ME.has(ctx.path)) return;

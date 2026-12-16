@@ -188,6 +188,10 @@ describe('Windows sign-in approval', () => {
     const result = await exchange();
     expect(await result.json()).toEqual({ signedIn: true });
     expect(result.headers.get('set-cookie')).toMatch(/HttpOnly/i);
+    const desktopCookie = result.headers.getSetCookie().map(line => line.split(';')[0]).join('; ');
+    const me = await app.request('/api/v1/me', { headers: { Cookie: desktopCookie } });
+    expect(me.status).toBe(200);
+    expect(await me.json()).toMatchObject({ user: { email: 'desktop-approval@example.org' } });
     expect((await exchange()).ok).toBe(false);
   });
 });
