@@ -9,6 +9,7 @@ export interface IBranch {
   area?: string;
   city?: string;
   phone?: string;
+  online?: { slug: string; pickup: boolean; delivery: boolean; fee: number };
   isActive?: boolean;
   archivedAt?: string;
   createdAt?: Date;
@@ -22,6 +23,7 @@ const BranchSchema = new Schema<IBranch>(
     area: { type: String, trim: true },
     city: { type: String, trim: true },
     phone: { type: String, trim: true },
+    online: { type: new Schema({ slug: String, pickup: Boolean, delivery: Boolean, fee: Number }, { _id: false }) },
     isActive: { type: Boolean, default: true },
     archivedAt: { type: String },
   },
@@ -46,6 +48,7 @@ const BranchSchema = new Schema<IBranch>(
   }
 );
 
+BranchSchema.index({ 'online.slug': 1 }, { unique: true, sparse: true });
 BranchSchema.plugin(tenantPlugin);
 
 const Branch: Model<IBranch> = mongoose.models.Branch || mongoose.model<IBranch>('Branch', BranchSchema);

@@ -20,7 +20,7 @@ const ROUTES: SiteRoute[] = [
     path: '/download',
     page: 'download_page',
     load: () => import('../pages/download_page'),
-    meta: { title: 'Download Restora Print for Windows, and the apps', description: 'Download Restora Print, the free Windows app that prints kitchen slips and receipts by itself, even offline. Restora runs in any browser; the phone apps are coming.', canonical: '/download' },
+    meta: { title: 'Download Restora POS for Windows', description: 'Get Restora POS from Microsoft Store. Manage orders, tables, payments, kitchen printing and receipts from your Windows counter.', canonical: '/download' },
   },
   {
     path: '/demo',
