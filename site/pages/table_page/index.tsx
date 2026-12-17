@@ -1,4 +1,3 @@
-import type Online from '../../types/online';
 import { useEffect, useRef, useState } from 'react';
 import useCartStore from '../../store/cart_store';
 import type TableMenu from '../../types/table_menu';
@@ -12,21 +11,7 @@ import OffersCard from './offers_card';
  * What a guest's phone opens from a table's QR code: no app, no sign-in. The menu comes with the page from the server,
  * fresh on every visit; only the cart and the call buttons run in the browser.
  */
-export default function TablePage({ code, menu: initialMenu, online: initialOnline }: { online?: Online; code: string; menu: TableMenu }) {
-  const [live, setLive] = useState<{ menu: TableMenu; online: Online } | null>();
-  const menu = live?.menu ?? initialMenu;
-  const online = live?.online ?? initialOnline;
-  const paused = live === null;
-  useEffect(() => {
-    if (!initialOnline || typeof EventSource === 'undefined') return;
-    const source = new EventSource('/api/v1/public/order/' + initialOnline.slug + '/menu');
-    source.onmessage = (event) => setLive(JSON.parse(event.data));
-    source.onerror = () => {
-      if (source.readyState === EventSource.CLOSED) setLive(null);
-    };
-    return () => source.close();
-  }, [initialOnline]);
-
+export default function TablePage({ code, menu }: { code: string; menu: TableMenu }) {
   // The cart lives in this tab, so the server renders it empty and the browser fills it in.
   useEffect(() => useCartStore.getState().load(code), [code]);
 
@@ -34,7 +19,6 @@ export default function TablePage({ code, menu: initialMenu, online: initialOnli
 
   // Connects to the SSE stream in the browser and keeps table orders live in real time.
   useEffect(() => {
-    if (online) return;
     setOrders(menu.orders ?? []);
     if (typeof EventSource === 'undefined') return;
 
@@ -117,7 +101,7 @@ export default function TablePage({ code, menu: initialMenu, online: initialOnli
       document.removeEventListener('visibilitychange', handleResume);
       source?.close();
     };
-  }, [code, menu.orders, online]);
+  }, [code, menu.orders]);
 
   const groupsById = new Map(menu.addonGroups.map((group) => [group._id, group]));
   const categories = menu.categories
@@ -178,14 +162,13 @@ export default function TablePage({ code, menu: initialMenu, online: initialOnli
             <div className="min-w-0">
               <h1 className="display truncate text-[2rem]">{menu.restaurant.name}</h1>
               <p className="mt-1.5 text-[0.95rem] text-moon">
-                {menu.branch.name} · <span className="rounded-slip bg-haldi px-1.5 py-0.5 font-semibold text-ink">{online ? [online.pickup && 'Pickup', online.delivery && 'Delivery'].filter(Boolean).join(' · ') : 'Table ' + menu.table.name}</span>
+                {menu.branch.name} · <span className="rounded-slip bg-haldi px-1.5 py-0.5 font-semibold text-ink">Table {menu.table.name}</span>
               </p>
-              {online?.address && <p className="mt-2 text-sm text-moon">{online.address}</p>}
             </div>
           </div>
         </header>
 
-        {!paused && categories.length > 1 && (
+        {categories.length > 1 && (
           <nav aria-label="Menu sections" className="sticky top-0 z-10 border-b border-rule bg-canvas/95 backdrop-blur">
             <ul ref={navListRef} className="mx-auto flex max-w-xl gap-2 overflow-x-auto px-4 py-2.5 [scrollbar-width:none]">
               {categories.map((category) => {
@@ -221,10 +204,9 @@ export default function TablePage({ code, menu: initialMenu, online: initialOnli
         )}
 
         <main className="mx-auto flex max-w-xl flex-col gap-8 px-4 pt-6">
-          {!online && <ActiveOrders orders={orders} tableName={menu.table.name} />}
-          {paused && <p role="status" className="rounded-panel bg-haldi-soft p-5">Online ordering is paused.</p>}
-          {!paused && categories.length === 0 && <p className="rounded-panel bg-paper p-6 text-center text-ink-2">The menu is being updated. Please try again shortly.</p>}
-          {!paused && categories.map((category, categoryIndex) => (
+          <ActiveOrders orders={orders} tableName={menu.table.name} />
+          {categories.length === 0 && <p className="rounded-panel bg-paper p-6 text-center text-ink-2">The menu is being updated. Please ask a waiter.</p>}
+          {categories.map((category, categoryIndex) => (
             <section key={category._id} id={`c-${category._id}`} aria-labelledby={`h-${category._id}`} className="scroll-mt-20">
               <h2 id={`h-${category._id}`} className="mb-3 text-[1.35rem] font-bold">
                 {category.name}
@@ -236,12 +218,10 @@ export default function TablePage({ code, menu: initialMenu, online: initialOnli
               </ul>
             </section>
           ))}
-          {!online && categories.length > 0 && <OffersCard code={code} restaurantName={menu.restaurant.name} />}
+          {categories.length > 0 && <OffersCard code={code} restaurantName={menu.restaurant.name} />}
         </main>
       </div>
       <CartBar
-        paused={paused}
-        online={online}
         code={code}
         tableName={menu.table.name}
         orders={orders}

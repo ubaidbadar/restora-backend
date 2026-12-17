@@ -1,4 +1,3 @@
-import { storefront } from '../src/controllers/online';
 import { Hono, type Context } from 'hono';
 import path from 'path';
 import type { ComponentType, ReactNode } from 'react';
@@ -102,13 +101,6 @@ for (const route of ROUTES) {
 
 // A table's menu, read from the database while the page renders: fresh on every visit (sold-out dishes change). Its
 // link is /t/:restaurant/:table (tables made before that: /t/:code, still printed on cards).
-site.get('/order/:slug', async (c) => {
-  if (!isSite(c)) return c.notFound();
-  const props = await storefront(c.req.param('slug'));
-  if (!props) return html(c, await renderHtml({ title: 'Ordering unavailable', noindex: true }, <main className="mx-auto max-w-xl p-8"><h1 className="display text-3xl">Online ordering is unavailable</h1><p className="mt-3">Check your link or contact the restaurant.</p></main>), 404, 'no-store');
-  return html(c, await renderHtml({ title: 'Order from ' + props.menu.restaurant.name, noindex: true }, <TablePage {...props} />, { page: 'table_page', path: c.req.path, layout: false, props }), 200, 'no-store');
-});
-
 const tablePage = async (c: Context) => {
   if (!isSite(c)) return c.notFound();
   const code = c.req.param('code') ?? `${c.req.param('restaurant')}/${c.req.param('table')}`;

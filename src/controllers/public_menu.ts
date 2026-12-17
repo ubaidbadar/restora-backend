@@ -81,21 +81,17 @@ export async function findPublicMenu(code: string | undefined) {
   const table = await tableForCode(code);
   if (!table || !table.restaurantId) return 'no_table';
 
-  return loadMenu(table.restaurantId, table.branchId, { _id: String(table._id), name: table.name });
-}
-
-export async function loadMenu(restaurantId: string, branchId: string, table?: { _id: string; name: string }) {
+  const { restaurantId, branchId } = table;
 
   const [restaurant, branch, categories, addonGroups, items, orders] = await runWithTenant(
     restaurantId,
     async () => {
       const r = await runWithoutTenant(() => Restaurant.findById(restaurantId));
       const b = await Branch.findById(branchId);
-      if (!r || r.status === 'deleting' || !b || b.archivedAt || b.isActive === false) return [null, null, [], [], [], []] as const;
+      if (!r || !b || b.isActive === false) return [null, null, [], [], [], []] as const;
       const cats = await MenuCategory.find({}).sort({ sortOrder: 1, createdAt: 1, _id: 1 });
       const groups = await AddonGroup.find({}).sort({ createdAt: 1 });
       const rawItems = sortMenuItems(await MenuItem.find({}), cats);
-      if (!table) return [r, b, cats, groups, rawItems, []] as const;
       const today = dayKey();
       const tableId = String(table._id);
       const activeOrders = await Order.find({
@@ -145,7 +141,7 @@ export async function loadMenu(restaurantId: string, branchId: string, table?: {
       name: branch.name || 'Main Branch',
     },
     table: {
-      name: table?.name ?? '',
+      name: table.name,
     },
     orders: orders.map(toPublicTableOrder),
     categories: categories.map((cat) => ({

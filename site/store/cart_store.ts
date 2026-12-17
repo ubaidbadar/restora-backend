@@ -7,14 +7,14 @@ interface CartState {
   /** Made afresh whenever the cart changes: sending the same cart twice is one order. */
   clientId: string;
   /** Orders this phone sent from the table in this visit, newest first. */
-  sent: { token: number; id?: string; at: string }[];
+  sent: { token: number; at: string }[];
   /** The order just sent, until the cart changes again: the cart shows its number. */
   justSent: number | null;
   /** Reads this table's cart from the tab (a reload or a phone call does not empty it). */
   load: (code: string) => void;
   add: (line: Omit<CartLine, 'qty'>, qty: number) => void;
   setQty: (key: string, qty: number) => void;
-  markSent: (token: number, id?: string) => void;
+  markSent: (token: number) => void;
 }
 
 const storageKey = (code: string) => `restora.table.${code}`;
@@ -25,7 +25,7 @@ const useCartStore = createStore<CartState>((set, get) => {
   const save = (lines: CartLine[], sent: CartState['sent'], justSent: number | null = null) => {
     set({ lines, sent, justSent, clientId: crypto.randomUUID() });
     try {
-      sessionStorage.setItem(storageKey(get().code), JSON.stringify({ lines, sent, clientId: get().clientId }));
+      sessionStorage.setItem(storageKey(get().code), JSON.stringify({ lines, sent }));
     } catch {}
   };
 
@@ -36,11 +36,11 @@ const useCartStore = createStore<CartState>((set, get) => {
     sent: [],
     justSent: null,
     load: (code) => {
-      let saved: { clientId?: string; lines?: CartLine[]; sent?: CartState['sent'] } = {};
+      let saved: { lines?: CartLine[]; sent?: CartState['sent'] } = {};
       try {
         saved = JSON.parse(sessionStorage.getItem(storageKey(code)) ?? '{}');
       } catch {}
-      set({ code, lines: saved.lines ?? [], sent: saved.sent ?? [], justSent: null, clientId: saved.clientId ?? crypto.randomUUID() });
+      set({ code, lines: saved.lines ?? [], sent: saved.sent ?? [], justSent: null, clientId: crypto.randomUUID() });
     },
     add: (line, qty) => {
       const { lines, sent } = get();
@@ -51,7 +51,7 @@ const useCartStore = createStore<CartState>((set, get) => {
       const { lines, sent } = get();
       save(qty > 0 ? lines.map((entry) => (entry.key === key ? { ...entry, qty: Math.min(20, qty) } : entry)) : lines.filter((entry) => entry.key !== key), sent);
     },
-    markSent: (token, id) => save([], [{ token, id, at: new Date().toISOString() }, ...get().sent], token),
+    markSent: (token) => save([], [{ token, at: new Date().toISOString() }, ...get().sent], token),
   };
 });
 

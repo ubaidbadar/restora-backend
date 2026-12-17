@@ -62,96 +62,11 @@ describe('Site', () => {
     expect(html).not.toMatch(/restora-pc-agent|Run anyway|Restora Print/i);
   });
 
-  it('isolates online checkout, staff approval and private live status', async () => {
-    const api = await owner('online@test.com');
-    const path = '/settings/online-ordering';
-    expect(await (await api('GET', path)).json()).toEqual({ online: null });
-    const config = { pickup: false, delivery: true, fee: 80 };
-    const saved = await api('PATCH', path, config);
-    expect(saved.status).toBe(200);
-    const { online } = await saved.json() as Json;
-    const second = await owner('online-other@test.com');
-    expect(await (await second('GET', path)).json()).toEqual({ online: null });
-    const cat = await (await api('POST', '/menu/categories', { name: 'Dinner' })).json() as Json;
-    const item = await (await api('POST', '/menu/items', { categoryId: cat._id, name: 'Online pulao', sizes: [{ price: 250 }] })).json() as Json;
-    const url = '/order/' + online.slug;
-    const menu = await app.request(url);
-    expect(menu.status).toBe(200);
-    expect(await menu.text()).toContain('Online pulao');
-    const input = { name: 'Private guest', phone: '03001234567', address: 'Private address', type: 'delivery',
-      items: [{ itemId: item._id, qty: 2, price: 1 }], total: 580, clientId: crypto.randomUUID() };
-    const post = (changes = {}) => app.request('/api/v1/public' + url, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...input, ...changes }),
-    });
-    const other = await (await second('PATCH', path, config)).json() as Json;
-    expect(other.online.slug).not.toBe(online.slug);
-    expect(await (await app.request('/order/' + other.online.slug)).text()).not.toContain('Online pulao');
-    const crossTenant = await app.request('/api/v1/public/order/' + other.online.slug, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input),
-    });
-    expect(crossTenant.status).toBe(400);
-    expect((await post({ total: 2 })).status).toBe(409);
-    expect((await post({ type: 'takeaway' })).status).toBe(409);
-    expect((await post({ address: '' })).status).toBe(400);
-    const res = await post();
-    expect(res.status).toBe(201);
-    const ticket = await res.json() as Json;
-    expect(ticket).toMatchObject({ status: 'pending', paymentStatus: 'unpaid', total: 580 });
-    expect(JSON.stringify(ticket)).not.toContain('Private');
-    expect((await (await post()).json() as Json)._id).toBe(ticket._id);
-    const stored = await Order.findById(ticket._id);
-    expect(stored?.address).toBe(input.address);
-    expect(stored?.clientId).not.toBe(input.clientId);
-    expect(await (await app.request(url)).text()).not.toContain(ticket._id);
-    const track = '/api/v1/public' + url + '/' + ticket._id + '/stream';
-    expect((await app.request(track)).status).toBe(404);
-    expect((await app.request(track, { headers: { Cookie: 'restora_track=' + crypto.randomUUID() } })).status).toBe(404);
-    await api('PATCH', path, { ...config, delivery: false });
-    expect((await app.request(url)).status).toBe(404);
-    expect((await post({ clientId: crypto.randomUUID() })).status).toBe(404);
-    const response = await app.request(track, { headers: { Cookie: res.headers.get('set-cookie')!.split(';')[0]! } });
-    expect(response.status).toBe(200);
-    const reader = response.body!.getReader();
-    const read = async () => new TextDecoder().decode((await reader.read()).value);
-    try {
-      const snapshot = await read();
-      expect(snapshot).toContain('"pending"');
-      expect(snapshot).not.toContain('Private');
-      expect((await api('PATCH', '/orders/' + ticket._id + '/status', { status: 'new' })).status).toBe(200);
-      let live = '';
-      while (!live.includes('"new"')) live += await read();
-      expect(live).not.toContain('Private');
-    } finally {
-      await reader.cancel();
-    }
-    const resumed = await api('PATCH', path, { ...config, pickup: true });
-    expect((await resumed.json() as Json).online.slug).toBe(online.slug);
-    expect((await post({ clientId: crypto.randomUUID(), type: 'takeaway', total: 500 })).status).toBe(201);
-  }, 12000);
-  it('streams sold-out changes to an open menu and refuses a stale cart', async () => {
-    const api = await owner('availability@test.com');
-    const config = { pickup: true, delivery: false, fee: 0 };
-    const { online } = await (await api('PATCH', '/settings/online-ordering', config)).json() as Json;
-    const branch = await Branch.findOne({ 'online.slug': online.slug });
-    const cat = await (await api('POST', '/menu/categories', { name: 'Lunch' })).json() as Json;
-    const item = await (await api('POST', '/menu/items', { categoryId: cat._id, name: 'Rice', sizes: [{ price: 150 }] })).json() as Json;
-    const path = '/api/v1/public/order/' + online.slug;
-    const response = await app.request(path + '/menu');
-    const reader = response.body!.getReader();
-    const read = async () => new TextDecoder().decode((await reader.read()).value);
-    try {
-      expect(await read()).toContain('"soldOut":false');
-      await MenuItem.updateOne({ _id: item._id }, { $set: { soldOutBranchIds: [String(branch!._id)] } });
-      const stale = await app.request(path, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: 'Guest', phone: '03001234567', type: 'takeaway', items: [{ itemId: item._id, qty: 1 }], total: 150, clientId: crypto.randomUUID() }),
-      });
-      expect(stale.status).toBe(400);
-      expect(await read()).toContain('"soldOut":true');
-    } finally {
-      await reader.cancel();
-    }
-  }, 16000);
+  it('retires public storefront links and order submissions', async () => {
+    expect((await app.request('/order/retired-branch')).status).toBe(404);
+    expect([401, 404]).toContain((await app.request('/api/v1/public/order/retired-branch', { method: 'POST' })).status);
+    expect([401, 404]).toContain((await app.request('/api/v1/public/order/retired-branch/menu')).status);
+  });
 
   it('verifies only a single invoice, excludes customer details and reflects cancellation', async () => {
     const restaurant = await Restaurant.create({ name: 'Verification Kitchen' });
