@@ -5,7 +5,7 @@ const FEATURES = [
     icon: 'orders',
     title: 'Orders, from counter to kitchen',
     summary: 'Take dine-in, takeaway and delivery orders on a phone, tablet or laptop. Every order moves from new to preparing, ready and done on one board, live on every screen.',
-    points: ['Share a branch menu for pickup and delivery. Customers can track their own orders live.', 'Sizes, add-ons and notes per dish', 'The board updates live on every phone', 'A chime and a "Just in" mark for every new order', 'Edit dishes until the bill is paid', 'Each order keeps its history: who added, removed or changed what', 'Daily order numbers staff can call out'],
+    points: ['Sizes, add-ons and notes per dish', 'The board updates live on every phone', 'A chime and a "Just in" mark for every new order', 'Edit dishes until the bill is paid', 'Each order keeps its history: who added, removed or changed what', 'Daily order numbers staff can call out'],
   },
   {
     id: 'printing',

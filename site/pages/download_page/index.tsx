@@ -9,7 +9,6 @@ import whatsappLink from '../../utils/whatsapp_link';
 
 const POS_POINTS = [
   'Take dine-in, takeaway and delivery orders from one live board',
-  'Confirm online orders from your branch’s own menu link',
   'Manage tables, customers and outstanding khata balances',
   'Record payments and review sales by branch',
   'Keep taking orders offline and sync when the connection returns',

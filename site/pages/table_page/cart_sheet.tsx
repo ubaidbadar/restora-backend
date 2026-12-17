@@ -1,4 +1,3 @@
-import type Online from '../../types/online';
 import { CircleCheck } from 'lucide-react';
 import withOverlay from '../../hoc/withOverlay';
 import useCartStore from '../../store/cart_store';
@@ -10,7 +9,6 @@ import SendOrder from './send_order';
 import Stepper from './stepper';
 
 interface CartSheetProps extends ShowTools {
-  online?: Online;
   onOrderSent?: (order: TableOrder) => void;
 }
 
@@ -18,7 +16,7 @@ interface CartSheetProps extends ShowTools {
  * The cart: each line with its choices and how many, the total, and sending it. Once sent it shows the order's number,
  * so the guest can tell the waiter; the waiter confirms it before the kitchen starts.
  */
-function CartSheet({ online, close, onOrderSent }: CartSheetProps) {
+function CartSheet({ close, onOrderSent }: CartSheetProps) {
   const cart = useCartStore();
 
   if (cart.justSent !== null) {
@@ -29,7 +27,7 @@ function CartSheet({ online, close, onOrderSent }: CartSheetProps) {
           <p className="mt-4 font-slip text-ink-3">Your order</p>
           <p className="display mt-1 text-[4rem] tabular-nums">#{cart.justSent}</p>
           <p role="status" className="mt-3 max-w-xs text-ink-2">
-            {online ? 'Waiting for restaurant confirmation. Close this panel to track your order here.' : 'Sent. A waiter will confirm it in a moment, then the kitchen starts. Want something else? Add it and send again.'}
+            Sent. A waiter will confirm it in a moment, then the kitchen starts. Want something else? Add it and send again.
           </p>
         </div>
       </BottomSheet>
@@ -45,7 +43,7 @@ function CartSheet({ online, close, onOrderSent }: CartSheetProps) {
   }
 
   return (
-    <BottomSheet title="Your order" onClose={close} footer={!online && <SendOrder code={cart.code} lines={cart.lines} clientId={cart.clientId} onOrderSent={onOrderSent} />}>
+    <BottomSheet title="Your order" onClose={close} footer={<SendOrder code={cart.code} lines={cart.lines} clientId={cart.clientId} onOrderSent={onOrderSent} />}>
       <ul className="flex flex-col divide-y divide-rule">
         {cart.lines.map((line) => {
           const details = [line.sizeName, ...line.addonNames].filter(Boolean).join(', ');
@@ -62,7 +60,6 @@ function CartSheet({ online, close, onOrderSent }: CartSheetProps) {
           );
         })}
       </ul>
-      {online && <SendOrder online={online} code={cart.code} lines={cart.lines} clientId={cart.clientId} />}
     </BottomSheet>
   );
 }
