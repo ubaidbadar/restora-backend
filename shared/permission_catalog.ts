@@ -6,6 +6,7 @@ const PERMISSION_CATALOG = [
   { permission: 'orders:payment', label: 'Record payments', group: 'Orders' },
   { permission: 'orders:discount', label: 'Give discounts and adjust dish prices', group: 'Orders' },
   { permission: 'orders:cancel', label: 'Cancel orders', group: 'Orders' },
+  { permission: 'orders:delete', label: 'Remove orders', group: 'Orders' },
   { permission: 'customers:view', label: 'See customers', group: 'Customers' },
   { permission: 'customers:manage', label: 'Add and edit customers', group: 'Customers' },
   { permission: 'customers:khata', label: 'Take khata payments', group: 'Customers' },

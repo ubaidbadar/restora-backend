@@ -214,6 +214,7 @@ async function confirm(connection: IWhatsAppConnection, phone: string, confirmMe
       _id: cart.orderId, branchId: connection.branchId,
       whatsappPhone: phone, whatsappPhoneNumberId: connection.phoneNumberId,
     }).catch(() => null) : null;
+    if (saved?.removedAt) return say(connection, phone, 'That order was removed by the restaurant. Send MENU for a new order.');
     if (saved) {
       // A webhook retry after an invoice/network failure must resume delivery
       // for the existing order, never create a new order from the old cart.
@@ -306,6 +307,7 @@ async function confirm(connection: IWhatsAppConnection, phone: string, confirmMe
     await say(connection, phone, 'Order not confirmed: ' + (error instanceof Error ? error.message : 'Please try again') + '. Send CART for a fresh summary.');
     return;
   }
+  if (order.removedAt) return say(connection, phone, 'That order was removed by the restaurant. Send MENU for a new order.');
   if (created) {
     notifyStaff(String(connection.restaurantId), connection.branchId, 'orders:view', {
       title: 'WhatsApp order #' + order.dailyToken,
@@ -327,6 +329,7 @@ async function resetConfirmedCart(connection: IWhatsAppConnection, phone: string
 export async function deliverInvoice(
   connection: IWhatsAppConnection, phone: string, order: IOrder, stage: 'confirmed' | 'completed' = 'confirmed'
 ) {
+  if (order.removedAt) throw new Error('This order was removed');
   if (order.whatsappPhone !== phone || order.whatsappPhoneNumberId !== connection.phoneNumberId)
     throw new Error('Invoice recipient/number must match the original WhatsApp order');
   const orderId = String(order._id);
@@ -406,6 +409,7 @@ export async function processWhatsAppMessage(connection: IWhatsAppConnection, ph
         { $set: { state: 'confirmed', orderId: String(existing._id), items: [] },
           $unset: { pendingItemId: '', pendingSizeId: '' } },
       );
+      if (existing.removedAt) return say(connection, phone, 'That order was removed by the restaurant. Send MENU for a new order.');
       await say(connection, phone, 'Order #' + existing.dailyToken + ' was already confirmed.');
       try { await deliverInvoice(connection, phone, existing); }
       catch (error) { console.error('[WhatsApp] Recovered order invoice failed:', error instanceof Error ? error.message : 'unknown error'); }

@@ -282,6 +282,15 @@ describe('3. Centralized Owner Permission Bypass & Role Guard', () => {
     expect(res.status).toBe(200);
   });
 
+  it('rejects removal without permission and refuses nontransactional removal safely', async () => {
+    const request = (cookie: string) => app.request('/api/v1/orders/remove', {
+      method: 'POST', headers: { Cookie: cookie, 'x-restaurant-id': restaurantId, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ids: ['000000000000000000000001'], reason: 'Test' }),
+    });
+    expect((await request(waiterCookie)).status).toBe(403);
+    expect((await request(ownerCookie)).status).toBe(503);
+  });
+
   it('rejects Waiter with 403 on devices:manage (ungranted permission)', async () => {
     const res = await app.request('/api/v1/devices', {
       headers: { Cookie: waiterCookie, 'x-restaurant-id': restaurantId },

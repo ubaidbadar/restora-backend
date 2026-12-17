@@ -37,11 +37,11 @@ import orderCancelSchema from '../validations/order_cancel';
 type PaymentMethod = NonNullable<IOrder['paymentMethod']>;
 
 /** The current branch must constrain direct order lookups and writes, not only the list endpoint. */
-function scopedOrderId(c: Context, id: string): { _id: string; branchId?: string };
-function scopedOrderId(c: Context, id: import('mongoose').Types.ObjectId): { _id: import('mongoose').Types.ObjectId; branchId?: string };
+function scopedOrderId(c: Context, id: string): { _id: string; branchId?: string; removedAt: { $exists: false } };
+function scopedOrderId(c: Context, id: import('mongoose').Types.ObjectId): { _id: import('mongoose').Types.ObjectId; branchId?: string; removedAt: { $exists: false } };
 function scopedOrderId(c: Context, id: string | import('mongoose').Types.ObjectId) {
   const branchId = c.get('branchId') as string | undefined;
-  return { _id: id, ...(branchId ? { branchId } : {}) };
+  return { _id: id, removedAt: { $exists: false as const }, ...(branchId ? { branchId } : {}) };
 }
 
 
@@ -72,6 +72,7 @@ async function recordCustomerOrder(order: IOrder, byName: string | undefined, se
       delta: order.payments?.find(part => part.method === 'khata')?.amount ?? order.total,
       type: 'order',
       orderToken: order.dailyToken,
+      orderId: String(order._id),
       byName,
       session,
       alsoInc: { orderCount: 1, totalSpent: order.total },
@@ -94,7 +95,7 @@ export async function listOrders(c: Context) {
 
   if (!range) return c.json({ message: 'Use dates like 2026-01-31, with from on or before to' }, 400);
 
-  const filter: Record<string, unknown> = {};
+  const filter: Record<string, unknown> = { removedAt: { $exists: false } };
   if (branchId) filter.branchId = branchId;
   if (status) filter.status = String(status);
 
@@ -109,6 +110,8 @@ export async function listOrders(c: Context) {
     const at = new Date(since);
     if (Number.isNaN(at.getTime())) return c.json({ message: 'Use a time like 2026-01-31T09:30:00.000Z for since' }, 400);
     filter.updatedAt = { $gte: at };
+    // New clients reconcile removal markers on reconnect; normal reads never contain voided orders.
+    if (c.req.query('includeRemoved') === 'true' && !status && !customerId) delete filter.removedAt;
   }
   const orders = await Order.aggregate([
     { $match: filter },
@@ -170,7 +173,7 @@ export async function orderHistory(c: Context) {
   }
   const { q, status, type, payment, cursor } = c.req.query();
 
-  const base: Record<string, unknown> = { dayKey: { $gte: range.from, $lte: range.to } };
+  const base: Record<string, unknown> = { removedAt: { $exists: false }, dayKey: { $gte: range.from, $lte: range.to } };
   if (branchId) base.branchId = branchId;
   if (q?.trim()) Object.assign(base, historySearch(q));
 
@@ -472,7 +475,10 @@ export async function createOrder(c: Context) {
   // Sent before (an offline order syncing again, or a retry after a dropped answer): the same order, not a second one.
   if (body.clientId) {
     const existing = await Order.findOne({ clientId: body.clientId });
-    if (existing) return c.json(existing, 200);
+    if (existing) {
+      if (existing.removedAt) return c.json({ message: 'This order was permanently removed' }, 410);
+      return c.json(existing, 200);
+    }
   }
   const user = c.get('user');
   const branchId = await resolveBranchId(c, body.branchId);
@@ -573,7 +579,10 @@ export async function createOrder(c: Context) {
   } catch (err) {
     // The same order arrived twice at once (two syncs racing): the first one saved it.
     const existing = body.clientId && (err as { code?: number }).code === 11000 ? await Order.findOne({ clientId: body.clientId }) : null;
-    if (existing) return c.json(existing, 200);
+    if (existing) {
+      if (existing.removedAt) return c.json({ message: 'This order was permanently removed' }, 410);
+      return c.json(existing, 200);
+    }
     throw err;
   }
 
@@ -953,6 +962,7 @@ export async function cancelOrder(c: Context) {
         delta: -(order.payments?.find(part => part.method === 'khata')?.amount ?? order.total),
         type: 'reversal',
         orderToken: order.dailyToken,
+        orderId: String(order._id),
         note: `Order #${order.dailyToken} cancelled`,
         byName: user?.name,
         session,

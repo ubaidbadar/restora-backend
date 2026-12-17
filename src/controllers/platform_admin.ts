@@ -28,7 +28,7 @@ export async function overview(c: Context) {
     const [restaurants, branches, orders, customers, waConnected, latest] = await Promise.all([
       Restaurant.countDocuments({ status: { $ne: 'deleting' } }),
       Branch.countDocuments({ isActive: { $ne: false } }),
-      Order.countDocuments(),
+      Order.countDocuments({ removedAt: { $exists: false } }),
       Customer.countDocuments(),
       WhatsAppConnection.countDocuments({ status: 'connected' }),
       Restaurant.find().sort({ createdAt: -1 }).limit(6).select('name status createdAt').lean(),
@@ -63,10 +63,10 @@ export async function restaurantDetails(c: Context) {
     const [branches, staffCount, orderCount, customerCount, connections, recentOrders] = await Promise.all([
       Branch.find().select('name isActive city').sort({ name: 1 }).lean(),
       StaffMember.countDocuments(),
-      Order.countDocuments(),
+      Order.countDocuments({ removedAt: { $exists: false } }),
       Customer.countDocuments(),
       WhatsAppConnection.find().select('branchId phoneNumberDisplay status connectedAt invoiceOnComplete').lean(),
-      Order.find().select('dailyToken branchId type status paymentStatus total createdAt').sort({ createdAt: -1 }).limit(25).lean(),
+      Order.find({ removedAt: { $exists: false } }).select('dailyToken branchId type status paymentStatus total createdAt').sort({ createdAt: -1 }).limit(25).lean(),
     ]);
     return {
       branches: branches.map(b => ({ id: String(b._id), name: b.name, city: b.city, isActive: b.isActive !== false })),

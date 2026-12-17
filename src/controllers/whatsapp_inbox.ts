@@ -189,7 +189,7 @@ export async function listWhatsAppInvoices(c: Context) {
 /** Safe manual retry: only the original WhatsApp phone and sending number are ever used. */
 export async function retryWhatsAppInvoice(c: Context) {
   const order = await Order.findById(c.req.param('orderId') ?? '').catch(() => null);
-  if (!order?.whatsappPhone || !order.whatsappPhoneNumberId)
+  if (order?.removedAt || !order?.whatsappPhone || !order.whatsappPhoneNumberId)
     return c.json({ message: 'This order did not originate from WhatsApp' }, 404);
   const branchId = c.get('branchId') as string | undefined;
   if (branchId && order.branchId !== branchId) return c.json({ message: 'Order not in this branch' }, 404);

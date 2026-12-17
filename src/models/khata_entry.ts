@@ -8,6 +8,7 @@ export interface IKhataEntry {
   type: 'order' | 'adjustment' | 'payment' | 'reversal' | 'opening' | 'merge';
   amount: number;
   orderToken?: number;
+  orderId?: string;
   reversedAt?: string;
   note?: string;
   by?: { name: string };
@@ -27,6 +28,7 @@ const KhataEntrySchema = new Schema<IKhataEntry>(
     },
     amount: { type: Number, required: true },
     orderToken: { type: Number },
+    orderId: { type: String },
     reversedAt: { type: String },
     note: { type: String, trim: true },
     by: {

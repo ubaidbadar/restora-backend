@@ -10,7 +10,7 @@ import queuePrintJobs from '../utils/queue_print_jobs';
 export async function createPrintJob(c: Context) {
   const { orderId, kind, layout } = c.get('validatedJson') as { orderId: string; kind: 'kitchen' | 'receipt'; layout?: 'light' | 'professional' };
   const order = await Order.findById(orderId).catch(() => null);
-  if (!order) throw httpError(404, 'Order not found');
+  if (!order || order.removedAt) throw httpError(404, 'Order not found');
 
   await resolveBranchId(c, order.branchId);
   // A kitchen slip asked for again says REPRINT, so the kitchen does not cook it twice. A receipt says when the order

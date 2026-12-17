@@ -40,6 +40,7 @@ export async function getDashboard(c: Context) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const orderMatch: Record<string, any> = {
     dayKey: days,
+    removedAt: { $exists: false },
     status: { $ne: 'pending' },
   };
 
