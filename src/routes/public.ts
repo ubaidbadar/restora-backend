@@ -1,3 +1,5 @@
+import online from '../controllers/online';
+import { onlineOrder } from '../validations/online';
 import { Hono } from 'hono';
 import { signInProviders } from '../config/auth';
 import publicMenuController from '../controllers/public_menu';
@@ -20,5 +22,9 @@ for (const table of ['/t/:code', '/t/:restaurant/:table']) {
   publicRouter.post(`${table}/order`, validateBody(publicOrderSchema), publicMenuController.order);
   publicRouter.post(`${table}/opt-in`, validateBody(publicOptInSchema), publicMenuController.optIn);
 }
+
+publicRouter.get('/order/:slug/menu', online.menuStream);
+publicRouter.post('/order/:slug', validateBody(onlineOrder), online.place);
+publicRouter.get('/order/:slug/:id/stream', online.stream);
 
 export default publicRouter;
