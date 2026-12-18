@@ -55,7 +55,16 @@ app.use('*', timing());
 app.use('*', logger());
 app.use('*', secureHeaders());
 const compression = compress();
-app.use('*', (c, next) => c.req.path.replace(/\/$/, '') === '/api/v1/orders/stream' ? next() : compression(c, next));
+app.use('*', async (c, next) => {
+  if (c.req.path.replace(/\/$/, '') !== '/api/v1/orders/stream') return compression(c, next);
+  await next();
+  // Hono's streamSSE sets its own Cache-Control. Set this on the finalized response,
+  // not just the handler's Response, so proxies never buffer/compress the stream.
+  if (c.res.headers.get('Content-Type')?.startsWith('text/event-stream')) {
+    c.header('Cache-Control', 'no-cache, no-transform');
+    c.header('X-Accel-Buffering', 'no');
+  }
+});
 app.use('*', trimTrailingSlash());
 
 // CORS Configuration with Credentials support
