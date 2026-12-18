@@ -75,7 +75,7 @@ const users = () => mongoose.connection.db!.collection('user');
 
 describe('Google sign-in', () => {
   it('tells the apps to show the Google button only when it is configured', async () => {
-    expect(await (await app.request('/api/v1/public/sign-in-providers')).json()).toEqual({ web: ['google'], app: ['google'] });
+    expect(await (await app.request('/api/v1/public/sign-in-providers')).json()).toEqual({ web: ['google'], app: ['google'], googleClientId: WEB_CLIENT });
 
     // Without the secret the web cannot finish Google's redirect; the app only needs the client ID.
     delete process.env.GOOGLE_CLIENT_SECRET;
@@ -107,6 +107,19 @@ describe('Google sign-in', () => {
     const again = (await (await google(idToken({ sub, email: 'new-google@gmail.com' }))).json()) as Json;
     expect(again.me.user.id).toBe(body.me.user.id);
     expect(await users().countDocuments({ email: 'new-google@gmail.com' })).toBe(1);
+  });
+
+  it('accepts a One Tap token only with its matching nonce and returns the signed-in account', async () => {
+    const nonce = randomUUID();
+    const token = idToken({ nonce, email: 'one-tap@gmail.com' });
+    const signIn = (value: string) => post('/sign-in/social', { provider: 'google', idToken: { token, nonce: value } });
+    const invalid = await signIn(randomUUID());
+    expect(invalid.status).toBe(401);
+    expect(await users().countDocuments({ email: 'one-tap@gmail.com' })).toBe(0);
+    const valid = await signIn(nonce);
+    expect(valid.status).toBe(200);
+    expect(valid.headers.get('set-cookie')).toMatch(/HttpOnly/i);
+    expect(await valid.json()).toMatchObject({ redirect: false, me: { user: { email: 'one-tap@gmail.com' } } });
   });
 
   it('accepts tokens from the iPhone app, issued to the iOS client', async () => {
@@ -199,7 +212,7 @@ describe('Windows sign-in approval', () => {
     expect(approved.ok).toBe(true);
     const exchange = () => post('/device/token', { client_id, device_code, grant_type: 'urn:ietf:params:oauth:grant-type:device_code' });
     const result = await exchange();
-    expect(await result.json()).toEqual({ signedIn: true });
+    expect(await result.json()).toMatchObject({ signedIn: true, me: { user: { email: 'desktop-approval@example.org' }, mode: 'web' } });
     expect(result.headers.get('set-cookie')).toMatch(/HttpOnly/i);
     const desktopCookie = result.headers.getSetCookie().map(line => line.split(';')[0]).join('; ');
     const me = await app.request('/api/v1/me', { headers: { Cookie: desktopCookie } });

@@ -8,7 +8,7 @@ import publicOrderSchema from '../validations/public_order';
 
 const publicRouter = new Hono();
 
-// The sign-in buttons the apps show: { web: ['google'], app: ['google'] }, empty while a provider is not configured.
+// The sign-in buttons and public Google web client ID for One Tap. No provider secrets.
 publicRouter.get('/sign-in-providers', (c) => c.json(signInProviders()));
 
 // A table's code is `restaurant/table-key` (two parts); tables made before that have one random part.
