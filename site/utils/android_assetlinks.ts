@@ -1,6 +1,9 @@
 /** Android App Links + password autofill association for restora.live: declares the Play app as this domain's login app, so credentials saved for restora.live are offered inside the app. Keep fingerprints in sync with restora-web public/android-assetlinks.json. */
 const androidAssetlinks = () =>
   JSON.stringify([
+    // The Android manifest includes this list, so it must identify the web origins too.
+    { relation: ['delegate_permission/common.get_login_creds'], target: { namespace: 'web', site: 'https://restora.live' } },
+    { relation: ['delegate_permission/common.get_login_creds'], target: { namespace: 'web', site: 'https://app.restora.live' } },
     {
       relation: ['delegate_permission/common.handle_all_urls', 'delegate_permission/common.get_login_creds'],
       target: {
