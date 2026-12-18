@@ -1844,7 +1844,7 @@ paths:
     get:
       tags: [Public]
       summary: The sign-in buttons to show
-      description: Providers configured on this server, for the web and for the app. Empty lists hide the buttons.
+      description: Providers configured on this server, for the web and for the app. Empty lists hide the buttons. The public web client ID enables Google One Tap.
       security: []
       responses:
         '200':
@@ -1856,6 +1856,7 @@ paths:
                 properties:
                   web: { type: array, items: { type: string, enum: [google] } }
                   app: { type: array, items: { type: string, enum: [google] } }
+                  googleClientId: { type: string, description: Public web OAuth client ID; omitted if web Google sign-in is disabled. }
   /api/v1/public/t/{code}:
     get:
       tags: [Public]

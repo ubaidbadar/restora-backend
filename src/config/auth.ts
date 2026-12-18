@@ -24,10 +24,13 @@ const MOBILE_ORIGINS = process.env.NODE_ENV === 'production' ? ['restora://'] : 
 
 /** Which sign-in buttons the apps show. The web needs Google's client secret; the app only sends Google's ID token. */
 export function signInProviders() {
-  const google = Boolean(process.env.GOOGLE_CLIENT_ID);
+  const googleClientId = process.env.GOOGLE_CLIENT_ID;
+  const webGoogle = Boolean(googleClientId && process.env.GOOGLE_CLIENT_SECRET);
   return {
-    web: google && process.env.GOOGLE_CLIENT_SECRET ? ['google'] : [],
-    app: google ? ['google'] : [],
+    web: webGoogle ? ['google'] : [],
+    app: googleClientId ? ['google'] : [],
+    // A Google web client ID is public. The client secret must never leave the server.
+    ...(webGoogle ? { googleClientId } : {}),
   };
 }
 
@@ -138,8 +141,9 @@ function createAuth() {
           if (!result?.access_token) return;
           const session = await ctx.context.internalAdapter.findSession(result.access_token);
           if (!session) return ctx.json({ error: 'expired_token' }, { status: 400 });
+          const found = await sessionWorkplace(session.user.id, session.session as typeof session.session & { activeRestaurantId?: string | null; activeBranchId?: string | null });
           await setSessionCookie(ctx, session);
-          return ctx.json({ signedIn: true });
+          return ctx.json({ signedIn: true, me: toMe({ user: session.user, via: 'web', ...found }) });
         }
         if (!CARRY_ME.has(ctx.path)) return;
         const returned = ctx.context.returned;
