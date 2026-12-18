@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import type { Context } from 'hono';
+import type { Workplace } from '../utils/workplace';
 import Order, { type IOrder } from '../models/order';
 import Customer from '../models/customer';
 import AuditEntry from '../models/audit_entry';
@@ -19,6 +20,9 @@ type OrderRemoval = z.infer<typeof orderRemoveSchema>;
 
 /** Void an entire batch, including accounting and audit, or none of it. Never fall back to standalone writes. */
 export default async function removeOrders(c: Context) {
+  if ((c.get('workplace') as Workplace | undefined)?.settings?.orderActions?.removeOrders !== true) {
+    return c.json({ message: 'Order removal is disabled in restaurant settings' }, 403);
+  }
   const { ids, reason } = c.get('validatedJson') as OrderRemoval;
   const branchId = await resolveBranchId(c);
   if (!isReplicaSet()) throw httpError(503, 'Order removal requires a transaction-enabled database. No orders were removed.');

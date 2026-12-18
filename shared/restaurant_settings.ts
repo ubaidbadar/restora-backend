@@ -24,6 +24,8 @@ export default interface RestaurantSettings {
     mode: 'light' | 'dark' | 'system';
     sidebar: 'theme' | 'plain';
   };
+  /** Explicit restaurant-wide opt-ins; both are off for existing and new restaurants. */
+  orderActions?: { customPrices?: boolean; removeOrders?: boolean };
   /** When the settings were last saved (ISO). */
   updatedAt?: string;
 }

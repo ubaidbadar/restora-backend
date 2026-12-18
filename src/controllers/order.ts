@@ -262,7 +262,8 @@ export async function streamOrders(c: Context) {
       calls,
       send: ({ type, data }) => void stream.writeSSE({ event: type, data: JSON.stringify(data) }),
     });
-    const ping = setInterval(() => void stream.write(': ping\n\n'), 25_000);
+    void stream.write(': connected\n\n');
+    const ping = setInterval(() => void stream.write(': ping\n\n'), 5_000);
     // Open until the app goes away or the time is up.
     await new Promise<void>((resolve) => {
       const timer = setTimeout(resolve, STREAM_MS);
@@ -487,8 +488,8 @@ export async function createOrder(c: Context) {
   if (body.discount > 0 && !(await hasPermission(c, 'orders:discount'))) {
     return c.json({ message: 'You cannot give discounts' }, 403);
   }
-  if (body.items.some((item: RawItem) => item.price !== undefined) && !(await hasPermission(c, 'orders:discount'))) {
-    return c.json({ message: 'You cannot change dish prices' }, 403);
+  if (body.items.some((item: RawItem) => item.price !== undefined) && ((c.get('workplace') as Workplace | undefined)?.settings?.orderActions?.customPrices !== true || !(await hasPermission(c, 'orders:discount')))) {
+    return c.json({ message: 'Custom dish prices are disabled or not permitted' }, 403);
   }
   if (body.paymentStatus !== 'unpaid' && !(await hasPermission(c, 'orders:payment'))) {
     return c.json({ message: 'You cannot record payments. Save it as pay later.' }, 403);
@@ -856,8 +857,8 @@ export async function editOrder(c: Context) {
     }
     return true;
   });
-  if (changesDishPrice && !(await hasPermission(c, 'orders:discount'))) {
-    return c.json({ message: 'You cannot change dish prices' }, 403);
+  if (changesDishPrice && ((c.get('workplace') as Workplace | undefined)?.settings?.orderActions?.customPrices !== true || !(await hasPermission(c, 'orders:discount')))) {
+    return c.json({ message: 'Custom dish prices are disabled or not permitted' }, 403);
   }
 
   const found = await resolveCustomer(body);

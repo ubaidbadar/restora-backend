@@ -77,9 +77,11 @@ export default function orderStreamCases(name: string, settle: number) {
       const alpha = await signupAndOnboard('alpha@stream.com', 'Alpha');
       const beta = await signupAndOnboard('beta@stream.com', 'Beta');
 
-      const res = await app.request('/api/v1/orders/stream', { headers: alpha.headers });
+      const res = await app.request('/api/v1/orders/stream', { headers: { ...alpha.headers, 'Accept-Encoding': 'gzip' } });
       expect(res.status).toBe(200);
       expect(res.headers.get('content-type')).toContain('text/event-stream');
+      expect(res.headers.get('content-encoding')).toBeNull();
+      expect(res.headers.get('cache-control')).toContain('no-transform');
       const events = readEvents(res, 2);
       // Let the change stream open before writing.
       await Bun.sleep(300);

@@ -95,6 +95,7 @@ export function restaurantSettingsSnapshot(saved?: Partial<StoredRestaurantSetti
     whatsappTemplates: { ...defaults.whatsappTemplates!, ...saved?.whatsappTemplates },
     receipt: { showVerificationQr: false, ...saved?.receipt },
     kitchen: { layout: saved?.kitchen?.layout ?? 'standard' },
+    orderActions: { customPrices: saved?.orderActions?.customPrices === true, removeOrders: saved?.orderActions?.removeOrders === true },
     appearance: { theme: 'indigo', mode: 'light', sidebar: 'plain', ...saved?.appearance },
     ...(saved?.updatedAt && { updatedAt: new Date(saved.updatedAt).toISOString() }),
   };

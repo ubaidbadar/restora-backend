@@ -124,6 +124,9 @@ describe('Hardening', () => {
     });
     expect(deniedCreate.status).toBe(403);
 
+    const ownerDenied = await api(a, 'POST', '/orders', { type: 'takeaway', paymentStatus: 'unpaid', items: [{ itemId: dishId, qty: 1, addonIds: [], price: 900 }] });
+    expect(ownerDenied.status).toBe(403);
+    expect((await api(a, 'PATCH', '/settings', { orderActions: { customPrices: true } })).status).toBe(200);
     const ownerOrderRes = await api(a, 'POST', '/orders', {
       type: 'takeaway',
       paymentStatus: 'unpaid',
@@ -145,6 +148,7 @@ describe('Hardening', () => {
     });
     expect(changeExisting.status).toBe(403);
 
+    expect((await api(a, 'PATCH', '/settings', { orderActions: { customPrices: false } })).status).toBe(200);
     const resetExisting = await cashierCall('PUT', `/orders/${ownerOrder._id}`, {
       type: 'takeaway',
       items: [{ itemId: dishId, sizeId: ownerOrder.items[0].sizeId, qty: 2, addonIds: [], price: 1000 }],

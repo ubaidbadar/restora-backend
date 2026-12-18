@@ -40,6 +40,7 @@ export const settingsSchema = z.object({
   whatsappTemplates: whatsappTemplatesSchema,
   receipt: receiptSchema.partial().optional(),
   kitchen: kitchenSchema.partial().optional(),
+  orderActions: z.object({ customPrices: z.boolean(), removeOrders: z.boolean() }).partial().optional(),
   appearance: appearanceSchema.partial().optional(),
 });
 
@@ -51,6 +52,7 @@ export const settingsUpdateSchema = z.object({
   whatsappTemplates: whatsappTemplatesSchema.partial().optional(),
   receipt: receiptSchema.partial().optional(),
   kitchen: kitchenSchema.partial().optional(),
+  orderActions: z.object({ customPrices: z.boolean(), removeOrders: z.boolean() }).partial().optional(),
   appearance: appearanceSchema.partial().optional(),
 });
 

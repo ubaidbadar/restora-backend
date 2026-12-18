@@ -288,6 +288,8 @@ describe('3. Centralized Owner Permission Bypass & Role Guard', () => {
       body: JSON.stringify({ ids: ['000000000000000000000001'], reason: 'Test' }),
     });
     expect((await request(waiterCookie)).status).toBe(403);
+    expect((await request(ownerCookie)).status).toBe(403);
+    expect((await app.request('/api/v1/settings', { method: 'PATCH', headers: { Cookie: ownerCookie, 'Content-Type': 'application/json' }, body: JSON.stringify({ orderActions: { removeOrders: true } }) })).status).toBe(200);
     expect((await request(ownerCookie)).status).toBe(503);
   });
 
@@ -468,6 +470,7 @@ describe('4. Addon Bounds Validation & Menu Stock Control', () => {
 
   it('keeps manual unit prices on an order only and records every adjustment in its history', async () => {
     const headers = { 'Content-Type': 'application/json', Cookie: cookie, 'x-restaurant-id': restaurantId };
+    expect((await app.request('/api/v1/settings', { method: 'PATCH', headers, body: JSON.stringify({ orderActions: { customPrices: true } }) })).status).toBe(200);
     const invalid = await app.request('/api/v1/orders', {
       method: 'POST',
       headers,
@@ -599,6 +602,7 @@ describe('4. Addon Bounds Validation & Menu Stock Control', () => {
 
   it('records a price adjustment when the kitchen note changes on the same priced dish', async () => {
     const headers = { 'Content-Type': 'application/json', Cookie: cookie, 'x-restaurant-id': restaurantId };
+    expect((await app.request('/api/v1/settings', { method: 'PATCH', headers, body: JSON.stringify({ orderActions: { customPrices: true } }) })).status).toBe(200);
     const dishRes = await app.request('/api/v1/menu/items', {
       method: 'POST',
       headers,

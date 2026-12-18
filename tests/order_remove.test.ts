@@ -66,6 +66,8 @@ describe('Permanent order removal', () => {
     const entry = await KhataEntry.create({ restaurantId: a.restaurantId, customerId, type: 'order',
       amount: 60, orderId: String(split._id), orderToken: 2, balanceAfter: 60 });
     const ids = [paid, split, cancelled].map(order => String(order._id));
+    expect((await remove(a.headers, ids)).status).toBe(403);
+    expect((await call(a.headers, 'PATCH', '/settings', { orderActions: { removeOrders: true } })).status).toBe(200);
 
     const manager = await Role.findOne({ restaurantId: a.restaurantId, key: 'manager' });
     expect(manager?.permissions).not.toContain('orders:delete');
@@ -113,6 +115,7 @@ describe('Permanent order removal', () => {
 
   it('rolls back the whole batch when a khata charge cannot be identified', async () => {
     const a = await onboard('ambiguous@remove.test');
+    expect((await call(a.headers, 'PATCH', '/settings', { orderActions: { removeOrders: true } })).status).toBe(200);
     const customer = await Customer.create({ restaurantId: a.restaurantId, name: 'Customer',
       phone: '+923001234567', orderCount: 1, totalSpent: 100, khataBalance: 100 });
     const base = { restaurantId: a.restaurantId, branchId: a.branchId, customerId: String(customer._id),
@@ -126,6 +129,7 @@ describe('Permanent order removal', () => {
   }, 30_000);
   it('does not reverse an already manually reversed charge or allow overlapping removals to debit twice', async () => {
     const a = await onboard('reversed@remove.test');
+    expect((await call(a.headers, 'PATCH', '/settings', { orderActions: { removeOrders: true } })).status).toBe(200);
     const customer = await Customer.create({ restaurantId: a.restaurantId, name: 'Customer',
       phone: '+923001234567', orderCount: 1, totalSpent: 100, khataBalance: 0 });
     const order = await Order.create({ restaurantId: a.restaurantId, branchId: a.branchId, customerId: String(customer._id),

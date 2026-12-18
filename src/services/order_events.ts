@@ -47,14 +47,9 @@ function streamModelChanges<T extends Kind>(kind: T, model: Model<EventDoc<T>>) 
   stream.on('error', (err: Error & { code?: number }) => {
     console.error(`[Order events] ${kind} change stream stopped:`, err.message);
     void stream.close();
-    if (err.code === 40573 || /replica set/i.test(err.message)) {
-      watchers[kind] = pollChanges(kind);
-      return;
-    }
-    watchers[kind] = null;
-    setTimeout(() => {
-      if (listeners.size && !watchers[kind]) watchers[kind] = watch(kind);
-    }, 5_000);
+    // Keep delivering changes even when the MongoDB stream is unavailable.
+    if (listeners.size) watchers[kind] = pollChanges(kind);
+    else watchers[kind] = null;
   });
   return () => void stream.close();
 }

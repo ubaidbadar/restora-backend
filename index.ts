@@ -54,7 +54,8 @@ const app = new Hono();
 app.use('*', timing());
 app.use('*', logger());
 app.use('*', secureHeaders());
-app.use('*', compress());
+const compression = compress();
+app.use('*', (c, next) => c.req.path.replace(/\/$/, '') === '/api/v1/orders/stream' ? next() : compression(c, next));
 app.use('*', trimTrailingSlash());
 
 // CORS Configuration with Credentials support
