@@ -22,6 +22,7 @@ import llmsTxt from './utils/llms_txt';
 import robotsTxt from './utils/robots_txt';
 import sitemapXml from './utils/sitemap_xml';
 import webManifest from './utils/web_manifest';
+import androidAssetlinks from './utils/android_assetlinks';
 
 /**
  * restora.live, rendered by this server: every page is React rendered to HTML here, with its data already in it.
@@ -150,6 +151,7 @@ site.get('/robots.txt', text('text/plain; charset=utf-8', robotsTxt));
 site.get('/sitemap.xml', text('application/xml; charset=utf-8', sitemapXml));
 site.get('/manifest.webmanifest', text('application/manifest+json; charset=utf-8', webManifest));
 site.get('/llms.txt', text('text/plain; charset=utf-8', llmsTxt));
+site.get('/.well-known/assetlinks.json', text('application/json; charset=utf-8', androidAssetlinks));
 
 // Files. Built assets have their hash in the name and fonts never change, so both are cached for a year.
 const STATIC_TYPES: Record<string, string> = {
