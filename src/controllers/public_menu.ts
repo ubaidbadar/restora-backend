@@ -259,6 +259,7 @@ export async function placeGuestOrder(c: Context) {
   const { order, created } = await runWithTenant(restaurantId, async () => {
     if (clientId) {
       const sent = await Order.findOne({ branchId, tableId, dayKey: today, clientId });
+      if (sent?.removedAt) throw httpError(410, 'This order was removed by the restaurant');
       if (sent) return { order: sent, created: false };
     }
 

@@ -1,5 +1,7 @@
 import { Hono } from 'hono';
 import orderController from '../controllers/order';
+import removeOrders from '../controllers/order_remove';
+import orderRemoveSchema from '@shared/order_remove_schema';
 import requirePermission from '../middlewares/permission_guard';
 import validateBody from '../validations/validator';
 import { orderCreateSchema, orderEditSchema, orderUpdateSchema } from '../validations/order';
@@ -10,6 +12,7 @@ const orderRouter = new Hono();
 
 orderRouter.get('/', requirePermission('orders:view'), orderController.list);
 orderRouter.post('/', requirePermission('orders:create'), validateBody(orderCreateSchema), orderController.create);
+orderRouter.post('/remove', requirePermission('orders:view'), requirePermission('orders:delete'), validateBody(orderRemoveSchema), removeOrders);
 orderRouter.get('/history', requirePermission('orders:view'), orderController.history);
 orderRouter.get('/stream', requirePermission('orders:view'), orderController.stream);
 orderRouter.get('/:id', requirePermission('orders:view'), orderController.get);

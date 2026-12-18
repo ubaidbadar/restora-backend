@@ -85,6 +85,8 @@ export interface IOrder {
   placedAt?: string;
   /** Set when the order is cancelled. */
   cancellation?: IOrderCancellation;
+  /** Irreversibly voided; retained for invoice verification, audit and retry deduplication. */
+  removedAt?: Date;
   /** When its dishes or details were last changed after it was placed (the receipt then says UPDATED). */
   editedAt?: string;
   createdAt?: string;
@@ -171,6 +173,7 @@ const OrderSchema = new Schema<IOrder>(
     clientId: { type: String },
     placedAt: { type: String },
     cancellation: { type: OrderCancellationSchema },
+    removedAt: { type: Date },
     editedAt: { type: String },
   },
   {

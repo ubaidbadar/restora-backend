@@ -10,6 +10,7 @@ interface ApplyKhataParams {
   type: IKhataEntry['type'];
   note?: string;
   orderToken?: number;
+  orderId?: string;
   byName?: string;
   session?: ClientSession;
   /** Other counters to move in the same atomic update, e.g. `{ totalSpent: 500 }`. */
@@ -21,7 +22,7 @@ interface ApplyKhataParams {
  * Two payments at the same moment can no longer overwrite each other.
  */
 export default async function applyKhata(params: ApplyKhataParams) {
-  const { customerId, delta, type, note, orderToken, byName, session, alsoInc } = params;
+  const { customerId, delta, type, note, orderToken, orderId, byName, session, alsoInc } = params;
   const customer = await Customer.findOneAndUpdate(
     { _id: customerId },
     { $inc: { khataBalance: delta, ...alsoInc } },
@@ -36,6 +37,7 @@ export default async function applyKhata(params: ApplyKhataParams) {
         type,
         amount: delta,
         orderToken,
+        orderId,
         note: note || undefined,
         by: byName ? { name: byName } : undefined,
         balanceAfter: customer.khataBalance ?? 0,

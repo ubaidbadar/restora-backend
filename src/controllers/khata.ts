@@ -59,6 +59,7 @@ export async function reverseKhataEntry(c: Context) {
       delta: -original.amount,
       type: 'reversal',
       orderToken: original.orderToken,
+      orderId: original.orderId,
       note: `Reversal of entry ${entryId}`,
       byName: user?.name,
       session,
