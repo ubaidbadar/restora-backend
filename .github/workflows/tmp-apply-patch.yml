@@ -1,0 +1,26 @@
+name: tmp-apply-patch
+on:
+  push:
+    branches: [menu-header]
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: menu-header
+          fetch-depth: 0
+      - name: Apply patch
+        run: |
+          if [ ! -f restora-menu-header.patch ]; then echo no-patch-yet; exit 0; fi
+          head -20 restora-menu-header.patch
+          git config user.name github-actions
+          git config user.email actions@github.com
+          git apply --check restora-menu-header.patch
+          git apply --index restora-menu-header.patch
+          rm restora-menu-header.patch .github/workflows/tmp-apply-patch.yml
+          git add -A
+          git commit -m "Table menu opens with restaurant's own dish photos"
+          git push origin HEAD:menu-header
