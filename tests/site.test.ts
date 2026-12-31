@@ -11,6 +11,7 @@ import upgradeTableCodes from '../src/workers/table_codes';
 import upgradePhotoSizes from '../src/workers/photo_sizes';
 import MenuItem from '../src/models/menu_item';
 import sharp from 'sharp';
+import headerPhotos from '../site/utils/header_photos';
 
 // restora.live, rendered by this server: the pages answer as HTML, and a table's menu is read into the page.
 
@@ -56,6 +57,18 @@ async function owner(email = 'site-owner@test.com') {
 }
 
 describe('Site', () => {
+  it('puts up to three dishes over a table menu: the dearest of each section that can be ordered now', () => {
+    const dish = (name: string, categoryId: string, price: number, more = {}) => ({ _id: name, name, categoryId, photo: `/${name}.jpg`, sizes: [{ _id: 's', name: '', price }], addonGroupIds: [], onSale: true, soldOut: false, ...more });
+    const categories = ['drinks', 'karahi', 'bbq', 'rice', 'bread'].map((_id) => ({ _id, name: _id }));
+    const items = [
+      dish('cola', 'drinks', 120), dish('mutton', 'karahi', 2400), dish('chicken', 'karahi', 1250),
+      dish('kabab', 'bbq', 680, { soldOut: true }), dish('tikka', 'bbq', 420), dish('boti', 'bbq', 900, { onSale: false }),
+      dish('biryani', 'rice', 450), dish('pulao', 'rice', 520, { photo: undefined }), dish('naan', 'bread', 100),
+    ];
+    expect(headerPhotos({ categories, items }).map((entry) => entry.name)).toEqual(['mutton', 'biryani', 'tikka']);
+    expect(headerPhotos({ categories, items: items.map((item) => ({ ...item, photo: undefined })) })).toEqual([]);
+  });
+
   it('offers the full Windows POS from Microsoft Store', async () => {
     const html = await (await app.request('/download')).text();
     expect(html).toContain('apps.microsoft.com/detail/9N7V9CQFPB4H');

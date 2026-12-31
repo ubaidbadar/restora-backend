@@ -5,6 +5,7 @@ import type TableOrder from '../../types/table_order';
 import ActiveOrders from './active_orders';
 import CartBar from './cart_bar';
 import DishCard from './dish_card';
+import MenuHeader from './menu_header';
 import OffersCard from './offers_card';
 
 /**
@@ -150,23 +151,7 @@ export default function TablePage({ code, menu }: { code: string; menu: TableMen
   return (
     <>
       <div className="min-h-dvh pb-[calc(12rem+env(safe-area-inset-bottom))]">
-        <header className="bg-night px-4 pt-[max(2rem,env(safe-area-inset-top))] pb-6 text-white">
-          <div className="mx-auto flex max-w-xl items-center gap-3.5">
-            {menu.restaurant.logo && (
-              <img
-                src={menu.restaurant.logo}
-                alt=""
-                className="size-14 shrink-0 rounded-control bg-paper aspect-square object-cover object-center p-1"
-              />
-            )}
-            <div className="min-w-0">
-              <h1 className="display truncate text-[2rem]">{menu.restaurant.name}</h1>
-              <p className="mt-1.5 text-[0.95rem] text-moon">
-                {menu.branch.name} · <span className="rounded-slip bg-haldi px-1.5 py-0.5 font-semibold text-ink">Table {menu.table.name}</span>
-              </p>
-            </div>
-          </div>
-        </header>
+        <MenuHeader menu={menu} />
 
         {categories.length > 1 && (
           <nav aria-label="Menu sections" className="sticky top-0 z-10 border-b border-rule bg-canvas/95 backdrop-blur">
