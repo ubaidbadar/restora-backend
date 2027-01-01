@@ -1,15 +1,14 @@
 /**
  * Builds what the site's pages link to, into site/dist: the browser script (one chunk per hydrated page), the CSS, and
- * manifest.json with their hashed names. Run with `bun run build`; the deploy does it before packaging.
+ * manifest.json with their hashed names. The server runs it after each start; `bun run build` runs it by hand.
  */
 import path from 'path';
-import { rm } from 'fs/promises';
 import { compile, optimize } from '@tailwindcss/node';
 import { Scanner } from '@tailwindcss/oxide';
 
 const ROOT = import.meta.dir;
 const OUT = path.join(ROOT, 'dist', 'assets');
-await rm(path.join(ROOT, 'dist'), { recursive: true, force: true });
+// Older files stay: their names are hashed, and a build that fails must leave the last one working.
 
 const js = await Bun.build({
   entrypoints: [path.join(ROOT, 'client.tsx')],

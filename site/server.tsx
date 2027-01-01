@@ -36,7 +36,8 @@ const PUBLIC = path.join(import.meta.dir, 'public');
 const HOSTS = (process.env.SITE_HOSTS || 'restora.live,www.restora.live,dev.restora.live').split(',').map((host) => host.trim());
 const IMMUTABLE = 'public, max-age=31536000, immutable';
 
-// Built by `bun run build` (site/build.ts). Read once; the deploy restarts the server with a new build.
+// Built by site/build.ts on the first page after each start: a deploy that only pulls the code and restarts would
+// otherwise send the new pages with the old script and styles. If that build fails, the last one keeps being served.
 let assets: SiteAssets | undefined;
 let assetsPromise: Promise<SiteAssets> | undefined;
 
@@ -45,13 +46,11 @@ const getAssets = async (): Promise<SiteAssets> => {
   if (!assetsPromise) {
     assetsPromise = (async (): Promise<SiteAssets> => {
       const manifestPath = path.join(DIST, 'manifest.json');
-      if (!(await Bun.file(manifestPath).exists())) {
-        const proc = Bun.spawn([process.execPath || 'bun', path.join(import.meta.dir, 'build.ts')], {
-          stdout: 'inherit',
-          stderr: 'inherit',
-        });
-        await proc.exited;
-      }
+      const proc = Bun.spawn([process.execPath || 'bun', path.join(import.meta.dir, 'build.ts')], {
+        stdout: 'inherit',
+        stderr: 'inherit',
+      });
+      if ((await proc.exited) !== 0) console.error('Site build failed; serving the previous build.');
       const data = (await Bun.file(manifestPath).json()) as SiteAssets;
       assets = data;
       return data;
