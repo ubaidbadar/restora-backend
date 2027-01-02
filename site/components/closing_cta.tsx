@@ -12,7 +12,7 @@ export default function ClosingCta({ from }: { from: string }) {
           <h2 className="display text-[clamp(2.75rem,7vw,5.5rem)]">Open tonight on Restora.</h2>
           <p className="mt-5 text-lg text-moon">Add your menu and tables in a few minutes. It is free, and the phones you have are enough.</p>
         </div>
-        <div className="flex flex-col gap-3 sm:flex-row">
+        <div className="flex shrink-0 flex-col gap-3 sm:flex-row">
           <Button as="a" href={appLink('/signup', from)} size="lg" variant="paper">
             Start free
           </Button>

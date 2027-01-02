@@ -1,3 +1,5 @@
+import { tidySum } from '@shared/money';
+import { phoneDigits } from '@shared/phone';
 import type { OrderPayment } from '../validations/order_payment';
 import { orderTransitionConditions } from '../utils/order_status_transition';
 import type { Context } from 'hono';
@@ -23,6 +25,7 @@ import normalizePhone from '../utils/normalize_phone';
 import escapeRegex from '../utils/escape_regex';
 import applyKhata from '../utils/khata';
 import httpError from '../utils/http_error';
+import inWords from '../utils/in_words';
 import resolveBranchId from '../utils/resolve_branch';
 import printHeader from '../utils/print_header';
 import queuePrintJobs from '../utils/queue_print_jobs';
@@ -30,7 +33,7 @@ import kitchenChanges from '../utils/kitchen_changes';
 import orderChanges from '../utils/order_changes';
 import AuditEntry from '../models/audit_entry';
 import { hasPermission } from '../middlewares/permission_guard';
-import { getTenantId } from '../middlewares/tenant_context';
+import { getMarket, getTenantId } from '../middlewares/tenant_context';
 import onOrderEvent from '../services/order_events';
 import orderCancelSchema from '../validations/order_cancel';
 
@@ -152,7 +155,7 @@ function historySearch(q: string): Record<string, unknown> {
     { tableName: new RegExp(`^${escapeRegex(text)}$`, 'i') },
   ];
   if (/^\d{1,5}$/.test(text)) or.push({ dailyToken: Number(text) });
-  const digits = text.replace(/\D/g, '').replace(/^0/, '');
+  const digits = phoneDigits(text, getMarket());
   if (digits.length >= 4) or.push({ 'customer.phone': new RegExp(escapeRegex(digits)) });
   return { $or: or };
 }
@@ -500,7 +503,7 @@ export async function createOrder(c: Context) {
   if (typeof found === 'string') return c.json({ message: found }, 400);
   const { customerId, customerSnapshot } = found;
   if (body.paymentStatus === 'khata' && !customerId) {
-    return c.json({ message: 'Khata needs a saved customer with a mobile number' }, 400);
+    return c.json({ message: inWords('Khata needs a saved customer with a mobile number') }, 400);
   }
 
   // 2. The table's name at the time of the order.
@@ -520,10 +523,11 @@ export async function createOrder(c: Context) {
   // 4. Totals. Tax is added once a payment method is known.
   const paymentMethod: PaymentMethod | undefined = body.paymentStatus === 'unpaid' ? undefined : body.paymentMethod;
   const taxRate = taxRateFor(c, paymentMethod);
+  const { taxIncluded } = getMarket();
   const deliveryFee = body.type === 'delivery' ? body.deliveryFee || 0 : 0;
   const serviceChargeType = body.type === 'dine_in' ? body.serviceChargeType || undefined : undefined;
   const serviceChargeValue = serviceChargeType ? (body.serviceChargeValue ?? 0) : 0;
-  const totals = calcTotals(orderItems, body.discount || 0, taxRate, deliveryFee, serviceChargeType, serviceChargeValue);
+  const totals = calcTotals(orderItems, body.discount || 0, taxRate, taxIncluded, deliveryFee, serviceChargeType, serviceChargeValue);
   // An order taken offline counts on the day it was taken.
   const placed = placedTime(body.placedAt);
   const todayKey = dayKey(placed);
@@ -550,6 +554,7 @@ export async function createOrder(c: Context) {
           discount: totals.discount,
           taxRate,
           tax: totals.tax,
+          taxIncluded,
           deliveryFee,
           serviceChargeType,
           serviceChargeValue,
@@ -562,7 +567,7 @@ export async function createOrder(c: Context) {
           area: body.area || undefined,
           address: body.address || undefined,
           rider: body.rider || undefined,
-          takenBy: user?.name,
+          takenBy: body.takenByName ?? user?.name,
           dayKey: todayKey,
           clientId: body.clientId,
           placedAt: body.placedAt ? new Date(placed).toISOString() : undefined,
@@ -706,10 +711,10 @@ export async function recordPayment(c: Context) {
     return c.json({ message: 'Accept the order from the table first' }, 400);
   }
   if (order.paymentStatus !== 'unpaid') {
-    return c.json({ message: `Order #${order.dailyToken} is already ${order.paymentStatus === 'paid' ? 'paid' : 'on khata'}` }, 409);
+    return c.json({ message: `Order #${order.dailyToken} is already ${order.paymentStatus === 'paid' ? 'paid' : inWords('on khata')}` }, 409);
   }
   if (paymentStatus === 'khata' && !order.customerId) {
-    return c.json({ message: 'Khata needs a saved customer on the order' }, 400);
+    return c.json({ message: inWords('Khata needs a saved customer on the order') }, 400);
   }
   if (discount !== undefined && discount !== order.discount && !(await hasPermission(c, 'orders:discount'))) {
     return c.json({ message: 'You cannot give discounts' }, 403);
@@ -717,11 +722,11 @@ export async function recordPayment(c: Context) {
 
   const taxRate = taxRateFor(c, paymentMethod);
   const appliedDelivery = order.type === 'delivery' ? (deliveryFee ?? order.deliveryFee) : 0;
-  const totals = calcTotals(order.items, discount ?? order.discount, taxRate, appliedDelivery, order.type === 'dine_in' ? order.serviceChargeType : undefined, order.serviceChargeValue ?? 0);
+  const totals = calcTotals(order.items, discount ?? order.discount, taxRate, order.taxIncluded === true, appliedDelivery, order.type === 'dine_in' ? order.serviceChargeType : undefined, order.serviceChargeValue ?? 0);
 
   if (payments) {
     const [first, second] = payments;
-    if (first.amount + second.amount !== totals.total) return c.json({ message: 'Payment amounts must equal the current order total' }, 409);
+    if (tidySum(first.amount + second.amount) !== totals.total) return c.json({ message: 'Payment amounts must equal the current order total' }, 409);
     if (taxRateFor(c, second.method === 'khata' ? 'cash' : second.method) !== taxRate) {
       return c.json({ message: 'Both parts must have the same tax rate' }, 400);
     }
@@ -791,7 +796,7 @@ export async function updateOrder(c: Context) {
     }
     const discount = (body.discount as number | undefined) ?? order.discount;
     const deliveryFee = order.type === 'delivery' ? ((body.deliveryFee as number | undefined) ?? order.deliveryFee) : 0;
-    const totals = calcTotals(order.items, discount, order.taxRate, deliveryFee, order.type === 'dine_in' ? order.serviceChargeType : undefined, order.serviceChargeValue ?? 0);
+    const totals = calcTotals(order.items, discount, order.taxRate, order.taxIncluded === true, deliveryFee, order.type === 'dine_in' ? order.serviceChargeType : undefined, order.serviceChargeValue ?? 0);
     Object.assign(body, { discount: totals.discount, deliveryFee, tax: totals.tax, serviceCharge: totals.serviceCharge, total: totals.total });
   }
 
@@ -882,7 +887,7 @@ export async function editOrder(c: Context) {
   const serviceChargeType = body.type === 'dine_in' ? (body.serviceChargeType === undefined ? order.serviceChargeType : body.serviceChargeType || undefined) : undefined;
   const serviceChargeValue = serviceChargeType ? (body.serviceChargeValue ?? order.serviceChargeValue ?? 0) : 0;
   if (serviceChargeType === 'percentage' && serviceChargeValue > 100) return c.json({ message: 'Percentage cannot exceed 100' }, 400);
-  const totals = calcTotals(items, body.discount || 0, 0, deliveryFee, serviceChargeType, serviceChargeValue);
+  const totals = calcTotals(items, body.discount || 0, 0, order.taxIncluded === true, deliveryFee, serviceChargeType, serviceChargeValue);
   const isDelivery = body.type === 'delivery';
 
   const updated = await Order.findOneAndUpdate(

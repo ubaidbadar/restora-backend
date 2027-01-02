@@ -83,15 +83,15 @@ describe('WhatsApp Phase 2 pure helpers', () => {
     const bill = invoiceMessage(order, 'Restaurant A');
     const pdf = new TextDecoder('ascii').decode(invoicePdf(order, 'Restaurant A', 'Street 1'));
     expect(bill).toContain('2 x Chicken Karahi');
-    expect(bill).toContain('Rs 2800');
-    expect(bill).toContain('Total: Rs 2920');
+    expect(bill).toContain('Rs 2,800');
+    expect(bill).toContain('Total: Rs 2,920');
     expect(pdf.startsWith('%PDF-1.4')).toBe(true);
     expect(pdf).toContain('xref');
     expect(pdf).toContain('%%EOF');
     expect(pdf).toContain('Chicken Karahi');
     expect(pdf).toContain('Restaurant A');
-    expect(pdf).toContain('Rs 2920');
-    expect(invoiceLines(order, 'Restaurant A')).toContain('TOTAL: Rs 2920');
+    expect(pdf).toContain('Rs 2,920');
+    expect(invoiceLines(order, 'Restaurant A')).toContain('TOTAL: Rs 2,920');
   });
   it('splits long invoices across valid PDF pages', () => {
     const order = {

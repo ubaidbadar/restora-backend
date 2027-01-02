@@ -12,15 +12,15 @@ interface Tile {
 }
 
 const BOOKINGS = [
-  { time: '8:00 pm', name: 'Ahmed Raza', guests: 6, table: 'T12', status: 'Seated', tone: 'bg-leaf-soft text-leaf' },
-  { time: '8:30 pm', name: 'Sana Malik', guests: 2, table: 'T3', status: 'Confirmed', tone: 'bg-indigo-wash text-indigo' },
-  { time: '9:15 pm', name: 'Usman family', guests: 9, table: 'T7+8', status: 'Confirmed', tone: 'bg-indigo-wash text-indigo' },
+  { time: '8:00 pm', name: 'Daniel Reyes', guests: 6, table: 'T12', status: 'Seated', tone: 'bg-leaf-soft text-leaf' },
+  { time: '8:30 pm', name: 'Amina Yusuf', guests: 2, table: 'T3', status: 'Confirmed', tone: 'bg-indigo-wash text-indigo' },
+  { time: '9:15 pm', name: 'Nguyen family', guests: 9, table: 'T7+8', status: 'Confirmed', tone: 'bg-indigo-wash text-indigo' },
 ];
 
 const HISTORY = [
-  { who: 'Bilal', what: 'added 2 Roghni naan', when: '9:14 pm' },
-  { who: 'Sana', what: 'changed Karahi half to full', when: '9:02 pm' },
-  { who: 'Ayesha', what: 'placed the order', when: '8:47 pm' },
+  { who: 'Marco', what: 'added 2 Flatbread', when: '9:14 pm' },
+  { who: 'Leila', what: 'changed Pizza regular to large', when: '9:02 pm' },
+  { who: 'Priya', what: 'placed the order', when: '8:47 pm' },
 ];
 
 /** The app's six themes: the sidebar colour and the button colour of each, as Settings → Appearance shows them. */
@@ -46,8 +46,8 @@ const TILES: Tile[] = [
           <p className="mt-1.5 text-center text-[0.65rem] font-bold tracking-wide">TABLE 4</p>
         </div>
         <div className="flex min-w-0 flex-col gap-2 text-[0.8rem]">
-          <span className="rounded-full bg-white/10 px-3 py-1.5">Chicken karahi (half) · Rs 1,200</span>
-          <span className="rounded-full bg-white/10 px-3 py-1.5">Fresh lime · Rs 180</span>
+          <span className="rounded-full bg-white/10 px-3 py-1.5">Margherita pizza · $13.00</span>
+          <span className="rounded-full bg-white/10 px-3 py-1.5">Lemonade · $4.50</span>
           <span className="self-start rounded-full bg-haldi px-3 py-1.5 font-semibold text-ink">Send to the kitchen</span>
         </div>
       </div>
@@ -96,9 +96,9 @@ const TILES: Tile[] = [
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="font-semibold">Family deal</p>
-            <p className="mt-0.5 text-ink-2">2 Karahi (half) · 4 Naan · 1.5 L drink</p>
+            <p className="mt-0.5 text-ink-2">2 Pizzas · 4 Sides · 1.5 L drink</p>
           </div>
-          <span className="shrink-0 font-semibold tabular-nums">Rs 3,950</span>
+          <span className="shrink-0 font-semibold tabular-nums">$42.00</span>
         </div>
         <p className="mt-2.5 inline-flex items-center gap-1.5 rounded-full bg-haldi-soft px-2.5 py-1 text-[0.7rem] font-semibold text-haldi-deep">
           <Clock className="size-3.5" aria-hidden="true" />
@@ -187,9 +187,9 @@ const TILES: Tile[] = [
     visual: (
       <ul className="flex flex-col gap-1.5 text-[0.8rem]">
         {[
-          ['Gulberg', 'Rs 84,350', true],
-          ['DHA Phase 6', 'Rs 61,900', false],
-          ['Johar Town', 'Rs 47,120', false],
+          ['Downtown', '$4,860.50', true],
+          ['Riverside', '$3,915.00', false],
+          ['Airport Road', '$2,740.00', false],
         ].map(([branch, sales, current]) => (
           <li key={branch as string} className={`flex items-center gap-2.5 rounded-[12px] px-3 py-2 ${current ? 'bg-indigo text-white' : 'bg-canvas'}`}>
             <Building2 className="size-4 shrink-0" aria-hidden="true" />

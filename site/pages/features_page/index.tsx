@@ -7,7 +7,7 @@ export default function FeaturesPage() {
   return (
     <>
       <PageIntro title="Everything a restaurant runs on.">
-        <p>From the first order of the day to the khata at closing. This is what is in Restora today, and all of it is free.</p>
+        <p>From the first order of the day to the totals at closing. This is what is in Restora today, and all of it is free.</p>
       </PageIntro>
       <div className="mx-auto max-w-[76rem] px-5 pb-24 sm:px-8">
         {FEATURES.map((feature) => (

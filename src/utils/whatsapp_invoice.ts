@@ -1,4 +1,9 @@
+import { clockOf } from '@shared/clock';
+import { creditWords, taxLine } from '@shared/market';
+import { formatMoney } from '@shared/money';
 import type { IOrder } from '../models/order';
+import { getMarket } from '../middlewares/tenant_context';
+import money from './money';
 
 /** Generate a simple, dependency-free, printable PDF from the immutable order snapshot. */
 function printable(value: unknown): string {
@@ -10,16 +15,21 @@ function pdfEscape(value: string): string {
 function invoiceDate(value: Date | string | undefined): string {
   const date = value ? new Date(value) : null;
   if (!date || !Number.isFinite(date.getTime())) return 'Date unavailable';
-  return new Intl.DateTimeFormat('en-PK', {
-    timeZone: 'Asia/Karachi', day: '2-digit', month: 'short', year: 'numeric',
-    hour: '2-digit', minute: '2-digit', hour12: true,
+  const { timeZone, hour12 } = getMarket();
+  return clockOf(timeZone, 'en-GB', {
+    day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12,
   }).format(date);
 }
-function paymentLine(order: IOrder): string {
-  if (order.payments?.length) return order.payments.map(part => `${part.method}: Rs ${part.amount}`).join(' · ');
+/** The PDF's built-in font has plain letters only, so £12.50 is written GBP 12.50 in it. */
+const pdfMoney = (amount: number) => {
+  const market = getMarket();
+  return formatMoney(amount, /^[\x20-\x7e]+$/.test(market.sign) ? market : { ...market, sign: market.currency });
+};
+function paymentLine(order: IOrder, money: (amount: number) => string): string {
+  if (order.payments?.length) return order.payments.map(part => `${part.method === 'khata' ? creditWords('khata', getMarket()) : getMarket().paymentLabels[part.method]}: ${money(part.amount)}`).join(', ');
   if (order.paymentStatus === 'unpaid') return 'Payment: Not paid yet';
-  if (order.paymentStatus === 'khata') return 'Payment: Added to customer account (Khata)';
-  if (order.paymentStatus === 'paid') return 'Payment: Paid' + (order.paymentMethod ? ' via ' + order.paymentMethod : '');
+  if (order.paymentStatus === 'khata') return creditWords('Payment: Added to customer account (Khata)', getMarket());
+  if (order.paymentStatus === 'paid') return 'Payment: Paid' + (order.paymentMethod ? ' via ' + getMarket().paymentLabels[order.paymentMethod] : '');
   return 'Payment: ' + String(order.paymentStatus || 'Not recorded');
 }
 function wrap(value: string, columns = 75): string[] {
@@ -42,23 +52,23 @@ export function invoiceLines(order: IOrder, restaurant: string, address?: string
     '----------------------------------------------',
     ...order.items.flatMap((item) => [
       item.qty + ' x ' + item.name + (item.sizeName ? ' (' + item.sizeName + ')' : ''),
-      '  ' + item.qty + ' x Rs ' + item.price + ' = Rs ' + item.qty * item.price,
+      '  ' + item.qty + ' x ' + pdfMoney(item.price) + ' = ' + pdfMoney(item.qty * item.price),
     ]),
     '----------------------------------------------',
-    'Subtotal: Rs ' + order.subtotal,
-    ...(order.discount ? ['Discount: Rs ' + order.discount] : []),
-    ...(order.tax ? ['Tax: Rs ' + order.tax] : []),
-    ...(order.deliveryFee ? ['Delivery: Rs ' + order.deliveryFee] : []),
-    'TOTAL: Rs ' + order.total,
-    paymentLine(order),
+    'Subtotal: ' + pdfMoney(order.subtotal),
+    ...(order.discount ? ['Discount: ' + pdfMoney(order.discount)] : []),
+    ...(order.tax ? [taxLine(order.taxRate, getMarket(), order.taxIncluded) + ': ' + pdfMoney(order.tax)] : []),
+    ...(order.deliveryFee ? ['Delivery: ' + pdfMoney(order.deliveryFee)] : []),
+    'TOTAL: ' + pdfMoney(order.total),
+    paymentLine(order, pdfMoney),
   ];
   return lines.flatMap((line) => wrap(line));
 }
 export function invoiceMessage(order: IOrder, restaurant: string): string {
   const items = order.items.map((item) =>
-    item.qty + ' x ' + item.name + ': Rs ' + item.qty * item.price + ' (Rs ' + item.price + ' each)');
+    item.qty + ' x ' + item.name + ': ' + money(item.qty * item.price) + ' (' + money(item.price) + ' each)');
   return [restaurant, 'Order #' + order.dailyToken, 'Date: ' + invoiceDate(order.createdAt), ...items,
-    'Total: Rs ' + order.total, paymentLine(order)].join('\n');
+    'Total: ' + money(order.total), paymentLine(order, money)].join('\n');
 }
 export function invoicePdf(order: IOrder, restaurant: string, address?: string): Uint8Array {
   const lines = invoiceLines(order, restaurant, address);

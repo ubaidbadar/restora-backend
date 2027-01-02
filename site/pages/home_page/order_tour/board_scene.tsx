@@ -14,7 +14,7 @@ export default function BoardScene() {
       <div className="flex items-start justify-between px-4 pt-1">
         <div>
           <p className="text-[1.05rem] font-bold text-ink">Orders</p>
-          <p className="text-[0.65rem] text-ink-3">Today · Gulberg</p>
+          <p className="text-[0.65rem] text-ink-3">Today · Downtown</p>
         </div>
         <span className="flex items-center gap-1 rounded-[5px] bg-indigo px-2.5 py-1.5 text-[0.65rem] font-semibold text-white">
           <Plus className="size-3" /> New order
@@ -59,11 +59,11 @@ export default function BoardScene() {
               </span>
             </div>
           </div>
-          <p className="mt-2 text-[0.68rem] text-ink-2">1 × Seekh Kabab (4 pcs)</p>
-          <p className="text-[0.68rem] text-ink-2">1 × Chicken Tikka</p>
+          <p className="mt-2 text-[0.68rem] text-ink-2">1 × Garlic Prawns</p>
+          <p className="text-[0.68rem] text-ink-2">1 × Grilled Chicken</p>
           <div className="mt-2 flex items-center justify-between border-t border-rule pt-2">
             <span className="text-[0.75rem] font-semibold text-ink">
-              Rs 1,100
+              $26.50
               <span className="block text-[0.55rem] font-normal text-ink-3">+ tax when paid</span>
             </span>
             <MoreHorizontal className="size-4 text-ink-3" />

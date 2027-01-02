@@ -1,5 +1,8 @@
-const PAYMENT_METHODS = ['cash', 'card', 'jazzcash', 'easypaisa', 'bank'] as const;
+import type { PaymentMethod } from '@shared/market';
 
-export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+/** Every method of every country; `marketOf` says which ones a restaurant uses. */
+const PAYMENT_METHODS = ['cash', 'card', 'jazzcash', 'easypaisa', 'bank', 'wallet'] as const satisfies readonly PaymentMethod[];
+
+export type { PaymentMethod };
 
 export default PAYMENT_METHODS;

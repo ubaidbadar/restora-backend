@@ -4,7 +4,7 @@ import useCartStore from '../../store/cart_store';
 import type ShowTools from '../../types/show_tools';
 import type TableOrder from '../../types/table_order';
 import BottomSheet from '../../ui/bottom_sheet';
-import formatRs from '../../utils/format_rs';
+import useMoney from '../../utils/use_money';
 import SendOrder from './send_order';
 import Stepper from './stepper';
 
@@ -17,6 +17,7 @@ interface CartSheetProps extends ShowTools {
  * so the guest can tell the waiter; the waiter confirms it before the kitchen starts.
  */
 function CartSheet({ close, onOrderSent }: CartSheetProps) {
+  const money = useMoney();
   const cart = useCartStore();
 
   if (cart.justSent !== null) {
@@ -53,7 +54,7 @@ function CartSheet({ close, onOrderSent }: CartSheetProps) {
                 <p className="font-semibold leading-snug">{line.name}</p>
                 {details && <p className="text-sm text-ink-2">{details}</p>}
                 {line.note && <p className="text-sm italic text-ink-3">“{line.note}”</p>}
-                <p className="mt-1 text-sm font-semibold tabular-nums">{formatRs(line.unitPrice * line.qty)}</p>
+                <p className="mt-1 text-sm font-semibold tabular-nums">{money(line.unitPrice * line.qty)}</p>
               </div>
               <Stepper label={line.name} qty={line.qty} onChange={(qty) => cart.setQty(line.key, qty)} />
             </li>

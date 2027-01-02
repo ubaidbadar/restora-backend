@@ -2,6 +2,7 @@ import { Hono, type Context } from 'hono';
 import path from 'path';
 import type { ComponentType, ReactNode } from 'react';
 import { renderToReadableStream } from 'react-dom/server';
+import { marketOf } from '@shared/market';
 import publicMenuController, { findPublicMenu } from '../src/controllers/public_menu';
 import ROUTES from './constants/routes';
 import Document from './hoc/document';
@@ -129,20 +130,20 @@ site.get('/v/:code', rateLimit({ scope: 'invoice-verification', limit: 30, windo
     Order.findOne({ verificationCode: code }).select({
       restaurantId: 1, branchId: 1, dailyToken: 1, createdAt: 1, editedAt: 1,
       status: 1, paymentStatus: 1, paymentMethod: 1, subtotal: 1, discount: 1,
-      tax: 1, taxRate: 1, deliveryFee: 1, serviceCharge: 1, total: 1,
+      tax: 1, taxRate: 1, taxIncluded: 1, deliveryFee: 1, serviceCharge: 1, total: 1,
       'items.name': 1, 'items.qty': 1, 'items.price': 1, 'items.sizeName': 1,
       'items.addons.name': 1, 'items.includes.name': 1, 'items.includes.qty': 1,
       'items.includes.sizeName': 1,
     }).lean()) : null;
   const restaurant = order?.restaurantId ? await runWithoutTenant(() =>
-    Restaurant.findById(order.restaurantId).select({ name: 1, status: 1 }).lean()) : null;
+    Restaurant.findById(order.restaurantId).select({ name: 1, status: 1, settings: 1 }).lean()) : null;
   const branch = order?.restaurantId ? await runWithTenant(order.restaurantId, () =>
     Branch.findById(order.branchId).select({ name: 1 }).lean()) : null;
   if (!order || !restaurant || restaurant.status === 'deleting' || !branch) {
     return html(c, await renderHtml({ title: 'Invoice not found', noindex: true }, <InvoicePage />), 404, 'no-store');
   }
   return html(c, await renderHtml({ title: 'Invoice verification', noindex: true },
-    <InvoicePage order={order} restaurant={restaurant.name} branch={branch.name} />), 200, 'no-store');
+    <InvoicePage order={order} restaurant={restaurant.name} branch={branch.name} market={marketOf(restaurant.settings)} />), 200, 'no-store');
 });
 
 const text = (type: string, make: () => string) => (c: Context) => (isSite(c) ? c.body(make(), 200, { 'Content-Type': type, 'Cache-Control': 'public, max-age=0, must-revalidate' }) : c.notFound());

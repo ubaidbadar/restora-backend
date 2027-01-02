@@ -9,7 +9,7 @@ import whatsappLink from '../../utils/whatsapp_link';
 
 const POS_POINTS = [
   'Take dine-in, takeaway and delivery orders from one live board',
-  'Manage tables, customers and outstanding khata balances',
+  'Manage tables, customers and open tabs',
   'Record payments and review sales by branch',
   'Keep taking orders offline and sync when the connection returns',
   'Preview customer receipts and kitchen slips for each Windows printer',

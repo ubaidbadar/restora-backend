@@ -17,7 +17,7 @@ export default function SiteFooter() {
       <div className="mx-auto grid max-w-[76rem] gap-12 px-5 py-16 sm:px-8 md:grid-cols-[1.6fr_repeat(3,1fr)]">
         <div className="flex flex-col gap-5">
           <Logo light />
-          <p className="max-w-xs">Made in Pakistan, for the restaurants here.</p>
+          <p className="max-w-xs">Made for restaurants everywhere.</p>
           <div className="flex flex-col gap-2">
             <a href={whatsappLink()} target="_blank" rel="noopener" className="inline-flex items-center gap-2 font-semibold text-white hover:text-haldi">
               <WhatsappIcon className="size-5 text-whatsapp" />

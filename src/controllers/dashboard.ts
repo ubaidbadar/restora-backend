@@ -3,6 +3,10 @@ import type { PipelineStage } from 'mongoose';
 import Order from '../models/order';
 import Customer from '../models/customer';
 import Branch from '../models/branch';
+import { addDays, zonedToIso } from '@shared/clock';
+import { tidySum } from '@shared/money';
+import PAYMENT_METHODS from '../constants/payment_methods';
+import { getMarket } from '../middlewares/tenant_context';
 import dayRange from '../utils/day_range';
 import lookup from '../utils/lookup';
 import { hasPermission } from '../middlewares/permission_guard';
@@ -60,7 +64,7 @@ export async function getDashboard(c: Context) {
               sales: { $sum: '$total' },
               orderCount: { $sum: 1 },
               cash: collected(['cash']),
-              digital: collected(['card', 'jazzcash', 'easypaisa', 'bank']),
+              digital: collected(PAYMENT_METHODS.filter((method) => method !== 'cash')),
               notCollected: collected(['unpaid', 'khata']),
             },
           },
@@ -96,13 +100,14 @@ export async function getDashboard(c: Context) {
   const byType = types.map((t) => ({
     type: t,
     count: byTypeMap.get(t)?.count || 0,
-    sales: byTypeMap.get(t)?.sales || 0,
+    sales: tidySum(byTypeMap.get(t)?.sales || 0),
   }));
 
   // 2. Customer Aggregations (new customers, khata totals, slipping)
-  // Midnight in Pakistan time (UTC+5, no daylight saving), from the first day to the end of the last.
-  const rangeStart = new Date(`${range.from}T00:00:00.000+05:00`);
-  const rangeEnd = new Date(new Date(`${range.to}T00:00:00.000+05:00`).getTime() + 86_400_000);
+  // Midnight on the restaurant's clock, from the first day to the end of the last.
+  const { timeZone } = getMarket();
+  const rangeStart = new Date(zonedToIso(timeZone, range.from));
+  const rangeEnd = new Date(zonedToIso(timeZone, addDays(range.to, 1)));
   const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
 
   // One aggregation over the customers for all four numbers.
@@ -165,17 +170,17 @@ export async function getDashboard(c: Context) {
 
   return c.json({
     stats: {
-      sales: summary.sales,
+      sales: tidySum(summary.sales),
       orderCount: summary.orderCount,
       byType,
-      cash: summary.cash,
-      digital: summary.digital,
-      notCollected: summary.notCollected,
+      cash: tidySum(summary.cash),
+      digital: tidySum(summary.digital),
+      notCollected: tidySum(summary.notCollected),
       newCustomers: newCustomersCount,
-      khataTotal: khataStats.khataTotal,
+      khataTotal: tidySum(khataStats.khataTotal),
       khataCustomers: khataStats.khataCustomers,
     },
-    perBranch,
+    perBranch: perBranch.map((row) => ({ ...row, sales: tidySum(row.sales) })),
     slipping: slippingCustomers,
     slippingTotal,
   });

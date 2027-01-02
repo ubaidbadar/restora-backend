@@ -29,7 +29,7 @@ export default function ProductShots() {
         />
       </div>
       {/* The same phone as the rest of the page: the screenshot under the phone's own status bar and camera island. */}
-      <div className="phone relative mx-auto w-[78%] max-w-72 sm:absolute sm:-end-8 sm:-bottom-10 sm:w-[28%] sm:max-w-60">
+      <div className="phone relative mx-auto w-[78%] max-w-72 sm:absolute sm:-end-3 sm:-bottom-10 lg:-end-8 sm:w-[28%] sm:max-w-60">
         <PhoneIsland />
         <div className="phone-screen bg-canvas">
           <StatusBar time="8:47" />

@@ -76,10 +76,10 @@ async function onboardRestaurant(cookie: string, name: string, branchName: strin
 
 describe('1. Phone Normalization, PIN Validation & Public Masking', () => {
   it('calculates a percentage service charge after the discount without taxing the charge', () => {
-    expect(calcTotals([{ price: 1000, qty: 1 }], 100, 16, 0, 'percentage', 10)).toEqual({
+    expect(calcTotals([{ price: 1000, qty: 1 }], 100, 16, false, 0, 'percentage', 10)).toEqual({
       subtotal: 1000, discount: 100, tax: 144, serviceCharge: 90, total: 1134,
     });
-    expect(calcTotals([{ price: 1000, qty: 1 }], 100, 16, 0, 'fixed', 125)).toEqual({
+    expect(calcTotals([{ price: 1000, qty: 1 }], 100, 16, false, 0, 'fixed', 125)).toEqual({
       subtotal: 1000, discount: 100, tax: 144, serviceCharge: 125, total: 1169,
     });
   });

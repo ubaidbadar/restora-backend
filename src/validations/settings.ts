@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isCountry, isTimeZone } from '@shared/market';
 import PAYMENT_METHODS from '../constants/payment_methods';
 import TEMPLATE_KEYS from '../constants/template_keys';
 
@@ -10,6 +11,15 @@ const taxByPaymentMethodSchema = z.object({
   jazzcash: percent,
   easypaisa: percent,
   bank: percent,
+  // Left out by app versions from before other countries.
+  wallet: percent.default(0),
+});
+
+/** Where the restaurant is. Once it has orders the country stays, as their amounts are in its currency. */
+export const placeSchema = z.object({
+  country: z.string().refine(isCountry, 'Pick a country from the list').optional(),
+  timeZone: z.string().refine(isTimeZone, 'Pick a time zone from the list').optional(),
+  pricesIncludeTax: z.boolean().optional(),
 });
 
 const whatsappTemplatesSchema = z.object({
@@ -33,7 +43,7 @@ const appearanceSchema = z.object({
   sidebar: z.enum(['theme', 'plain']),
 });
 
-export const settingsSchema = z.object({
+export const settingsSchema = placeSchema.extend({
   restaurantName: z.string().trim().min(1, 'Enter the restaurant name'),
   logo: z.string().optional().nullable(),
   taxByPaymentMethod: taxByPaymentMethodSchema,
@@ -45,10 +55,10 @@ export const settingsSchema = z.object({
 });
 
 /** `taxSet` and other read-only fields the client echoes back are ignored; saving any tax rate marks tax as set. */
-export const settingsUpdateSchema = z.object({
+export const settingsUpdateSchema = placeSchema.extend({
   restaurantName: z.string().trim().min(1, 'Enter the restaurant name').optional(),
   logo: z.string().optional().nullable(),
-  taxByPaymentMethod: taxByPaymentMethodSchema.partial().optional(),
+  taxByPaymentMethod: taxByPaymentMethodSchema.extend({ wallet: percent }).partial().optional(),
   whatsappTemplates: whatsappTemplatesSchema.partial().optional(),
   receipt: receiptSchema.partial().optional(),
   kitchen: kitchenSchema.partial().optional(),

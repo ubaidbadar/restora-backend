@@ -1,7 +1,7 @@
 import useCartStore from '../../store/cart_store';
 import type AddonGroup from '../../types/addon_group';
 import type Dish from '../../types/dish';
-import formatRs from '../../utils/format_rs';
+import useMoney from '../../utils/use_money';
 import saleHours from '../../utils/sale_hours';
 import { AddButton } from './add_to_cart';
 import DishDialog from './dish_dialog';
@@ -12,11 +12,12 @@ import Stepper from './stepper';
  * A dish as a guest reads it: name, what it is, its price (from the smallest size), a photo, and the way to add it. A deal
  * also lists what is in it, and one sold only at some hours says when.
  */
-export default function DishCard({ dish, groups, priority = false }: { dish: Dish; groups: AddonGroup[]; priority?: boolean }) {
+export default function DishCard({ dish, groups, hour12, priority = false }: { dish: Dish; groups: AddonGroup[]; hour12: boolean; priority?: boolean }) {
+  const money = useMoney();
   const lines = useCartStore((state) => state.lines);
   const from = Math.min(...dish.sizes.map((size) => size.price));
   const orderable = !dish.soldOut && dish.onSale && dish.sizes.length > 0;
-  const hours = saleHours(dish);
+  const hours = saleHours(dish, hour12);
   const simple = dish.sizes.length === 1 && groups.length === 0;
   const size = dish.sizes[0];
   const key = size ? `${dish._id}:${size._id}` : '';
@@ -56,7 +57,7 @@ export default function DishCard({ dish, groups, priority = false }: { dish: Dis
         <div className="mt-auto flex items-end justify-between gap-3 pt-3">
           <p className="font-semibold tabular-nums text-ink">
             {dish.sizes.length > 1 && <span className="text-sm font-normal text-ink-3">from </span>}
-            {dish.sizes.length ? formatRs(from) : ''}
+            {dish.sizes.length ? money(from) : ''}
           </p>
           {orderable ? (
             simple ? (

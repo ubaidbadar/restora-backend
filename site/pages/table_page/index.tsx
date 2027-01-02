@@ -5,6 +5,7 @@ import type TableOrder from '../../types/table_order';
 import ActiveOrders from './active_orders';
 import CartBar from './cart_bar';
 import DishCard from './dish_card';
+import { CurrencyContext } from '../../utils/use_money';
 import MenuHeader from './menu_header';
 import OffersCard from './offers_card';
 
@@ -149,7 +150,7 @@ export default function TablePage({ code, menu }: { code: string; menu: TableMen
   }, [activeCategory]);
 
   return (
-    <>
+    <CurrencyContext value={menu.market}>
       <div className="min-h-dvh pb-[calc(12rem+env(safe-area-inset-bottom))]">
         <MenuHeader menu={menu} />
 
@@ -198,12 +199,12 @@ export default function TablePage({ code, menu }: { code: string; menu: TableMen
               </h2>
               <ul className="flex flex-col gap-3">
                 {category.dishes.map((dish, index) => (
-                  <DishCard key={dish._id} dish={dish} priority={categoryIndex === 0 && index < 4} groups={dish.addonGroupIds.map((id) => groupsById.get(id)).filter((group) => group !== undefined)} />
+                  <DishCard key={dish._id} dish={dish} hour12={menu.market.hour12} priority={categoryIndex === 0 && index < 4} groups={dish.addonGroupIds.map((id) => groupsById.get(id)).filter((group) => group !== undefined)} />
                 ))}
               </ul>
             </section>
           ))}
-          {categories.length > 0 && <OffersCard code={code} restaurantName={menu.restaurant.name} />}
+          {categories.length > 0 && <OffersCard code={code} restaurantName={menu.restaurant.name} samplePhone={menu.market.samplePhone} />}
         </main>
       </div>
       <CartBar
@@ -217,6 +218,6 @@ export default function TablePage({ code, menu }: { code: string; menu: TableMen
           });
         }}
       />
-    </>
+    </CurrencyContext>
   );
 }

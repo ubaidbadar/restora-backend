@@ -1,7 +1,7 @@
 import { ShoppingBag } from 'lucide-react';
 import useCartStore from '../../store/cart_store';
 import type TableOrder from '../../types/table_order';
-import formatRs from '../../utils/format_rs';
+import useMoney from '../../utils/use_money';
 import CallButtons from './call_buttons';
 import CartSheet from './cart_sheet';
 
@@ -17,6 +17,7 @@ interface CartBarProps {
  * clear of the screen's rounded corners and the home indicator (safe-area insets, see the viewport's viewport-fit=cover).
  */
 export default function CartBar({ code, tableName, orders = [], onOrderSent }: CartBarProps) {
+  const money = useMoney();
   const cart = useCartStore();
   const count = cart.lines.reduce((sum, line) => sum + line.qty, 0);
   const total = cart.lines.reduce((sum, line) => sum + line.unitPrice * line.qty, 0);
@@ -42,7 +43,7 @@ export default function CartBar({ code, tableName, orders = [], onOrderSent }: C
                   <span className="absolute -top-1.5 -end-2 grid min-w-5 place-items-center rounded-full bg-haldi px-1 text-xs font-bold tabular-nums text-ink">{count}</span>
                 </span>
                 <span className="flex-1 text-start font-semibold">View your order</span>
-                <span className="font-semibold tabular-nums">{formatRs(total)}</span>
+                <span className="font-semibold tabular-nums">{money(total)}</span>
               </button>
             )
           }

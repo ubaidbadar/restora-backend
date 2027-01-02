@@ -21,8 +21,8 @@ export default function ScanScene() {
       </div>
       {/* Found: the camera offers the menu. */}
       <div className="m-3 rounded-[18px] bg-paper p-4 motion-safe:tour-pop" style={tourAt(2)}>
-        <p className="truncate text-[0.65rem] font-semibold text-ink-3">restora.live/t/lahori-karahi-house/t4-xvmkum</p>
-        <p className="mt-0.5 font-semibold text-ink">Lahori Karahi House · Table T4</p>
+        <p className="truncate text-[0.65rem] font-semibold text-ink-3">restora.live/t/olive-and-ember/t4-xvmkum</p>
+        <p className="mt-0.5 font-semibold text-ink">Olive &amp; Ember · Table T4</p>
         <p className="mt-3 rounded-control bg-indigo py-2 text-center text-[0.85rem] font-semibold text-white">Open the menu</p>
       </div>
     </div>

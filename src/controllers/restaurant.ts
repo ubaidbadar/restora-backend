@@ -47,12 +47,14 @@ export async function listRestaurants(c: Context) {
 /** First-run step 1: the restaurant and its logo, its first branch, the preset roles, the owner and default settings. */
 export async function onboarding(c: Context) {
   const user = c.get('user');
-  const { name, branchName, area, city, phone, logo: logoDataUrl } = c.get('validatedJson') as {
+  const { name, branchName, area, city, phone, country, timeZone, logo: logoDataUrl } = c.get('validatedJson') as {
     name: string;
     branchName: string;
     area?: string | null;
     city?: string | null;
     phone?: string | null;
+    country?: string;
+    timeZone?: string;
     logo?: string | null;
   };
 
@@ -62,7 +64,7 @@ export async function onboarding(c: Context) {
   if (uploaded === null) throw httpError(400, 'Use a JPEG, PNG, WebP or GIF image of up to 5 MB');
   const logo = uploaded?.url;
 
-  await runWithoutTenant(() => Restaurant.create({ _id: restaurantId, name, logo, status: 'active', settings: restaurantSettingsSnapshot({ onboarded: true }) }));
+  await runWithoutTenant(() => Restaurant.create({ _id: restaurantId, name, logo, status: 'active', settings: restaurantSettingsSnapshot({ onboarded: true, country, timeZone }) }));
 
   const { branch } = await runWithTenant(restaurantId, async () => {
     const branch = await Branch.create({ name: branchName, area: area || undefined, city: city || undefined, phone: phone || undefined, isActive: true });

@@ -5,13 +5,13 @@ import SITE from '../../constants/site';
 /** What Restora stores about restaurants and their customers, and the choices they have. */
 export default function PrivacyPage() {
   return (
-    <LegalPage title="Privacy policy" updated="21 October 2026">
+    <LegalPage title="Privacy policy" updated="2 January 2027">
       <p>This policy explains what Restora stores, why, and what you can do about it. &ldquo;Restora&rdquo;, &ldquo;we&rdquo; and &ldquo;us&rdquo; mean the team that runs restora.live and its apps. &ldquo;You&rdquo; means a restaurant using Restora and the people who work there.</p>
       <h2>What we store</h2>
       <ul>
         <li>Your account: name, email address and, if you give it, a phone number.</li>
-        <li>Your restaurant: name, branches, menu, tables, tax settings, staff and their roles.</li>
-        <li>What you enter while working: orders, payments, khata entries, reservations and notes.</li>
+        <li>Your restaurant: name, branches, country, menu, tables, tax settings, staff and their roles.</li>
+        <li>What you enter while working: orders, payments, customer tabs, reservations and notes.</li>
         <li>Your customers: the names, phone numbers, addresses and notes your staff save, and their orders.</li>
         <li>Technical records: sign-in sessions, the devices registered as counters, and logs that help us fix problems.</li>
       </ul>

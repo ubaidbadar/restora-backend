@@ -21,7 +21,7 @@ const STEPS: Step[] = [
   { time: '7:03 pm', device: "Guest's phone", title: 'They order by themselves', text: 'They add dishes and tap Send to the kitchen. They get the order\'s number; a waiter confirms it before the kitchen starts.', scene: <MenuScene /> },
   { time: '7:03 pm', device: "Waiter's phone", title: 'It shows up on every screen at once', text: 'The order lands in New on every phone and the counter, with a chime. Accept it, and print the kitchen slip from its menu.', scene: <BoardScene /> },
   { time: '7:31 pm', device: "Waiter's phone", title: 'One tap calls a waiter', text: 'Calls and bill requests show for every waiter, on whatever page they are on. Done clears the call for everyone.', scene: <TablesScene /> },
-  { time: '8:12 pm', device: "Counter's phone", title: 'Paid, and the day adds itself up', text: 'Pick how they paid: each way shows its own total, with its own tax. Today\'s sales already count it.', scene: <PaidScene /> },
+  { time: '8:12 pm', device: "Counter's phone", title: 'Paid, and the day adds itself up', text: 'Cash, card or wallet, in one payment or split. Tax is worked out for you, and today\'s sales already count it.', scene: <PaidScene /> },
 ];
 
 /** Each step starts 4s after the one before it, on the tour's 20s loop (index.css). */
@@ -40,7 +40,7 @@ export default function OrderTour() {
         <h2 id="tour-title" className="display mt-3 max-w-3xl text-[clamp(2.6rem,6vw,4.75rem)]">
           From the table&apos;s QR code to the day&apos;s total.
         </h2>
-        <p className="mt-6 max-w-xl text-lg text-moon">One order at Lahori Karahi House, on the guest&apos;s phone and the staff&apos;s, screen by screen as Restora shows it.</p>
+        <p className="mt-6 max-w-xl text-lg text-moon">One order at Olive &amp; Ember, on the guest&apos;s phone and the staff&apos;s, screen by screen as Restora shows it.</p>
 
         <div className="mt-14 grid items-center gap-12 lg:mt-20 lg:grid-cols-[1fr_auto] lg:gap-20">
           <ol className="tour-steps lg:order-first">

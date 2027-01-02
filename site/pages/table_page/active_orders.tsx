@@ -1,5 +1,5 @@
 import type TableOrder from '../../types/table_order';
-import formatRs from '../../utils/format_rs';
+import useMoney from '../../utils/use_money';
 
 interface ActiveOrdersProps {
   orders: TableOrder[];
@@ -57,6 +57,7 @@ const STATUS_CONFIG: Record<
 const STEPS = ['Sent', 'Confirmed', 'Cooking', 'Served'];
 
 export default function ActiveOrders({ orders, tableName }: ActiveOrdersProps) {
+  const money = useMoney();
   if (orders.length === 0) return null;
 
   return (
@@ -147,7 +148,7 @@ export default function ActiveOrders({ orders, tableName }: ActiveOrdersProps) {
                         )}
                       </span>
                       <span className="tabular-nums text-ink-2">
-                        {formatRs((item.price ?? 0) * (item.qty ?? 1))}
+                        {money((item.price ?? 0) * (item.qty ?? 1))}
                       </span>
                     </li>
                   );
@@ -167,7 +168,7 @@ export default function ActiveOrders({ orders, tableName }: ActiveOrdersProps) {
                     {isPaid ? 'Paid' : 'Unpaid'}
                   </span>
                   <span className="font-bold tabular-nums text-ink">
-                    {formatRs(order.total)}
+                    {money(order.total)}
                   </span>
                 </div>
               </div>

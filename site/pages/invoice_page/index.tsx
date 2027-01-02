@@ -1,10 +1,10 @@
+import { clockOf } from '@shared/clock';
+import { marketOf, taxLine, type Market } from '@shared/market';
+import { formatMoney, formatNumber } from '@shared/money';
 import type { IOrder } from '../../../src/models/order';
 import { ShieldCheck, ShieldAlert } from 'lucide-react';
 
-const rupees = new Intl.NumberFormat('en-PK', { maximumFractionDigits: 0 });
-const rs = (value: number) => 'Rs ' + rupees.format(value);
-
-export default function InvoicePage({ order, restaurant, branch }: { order?: IOrder; restaurant?: string; branch?: string }) {
+export default function InvoicePage({ order, restaurant, branch, market = marketOf() }: { order?: IOrder; restaurant?: string; branch?: string; market?: Market }) {
   if (!order) return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col justify-center px-6">
       <ShieldAlert className="size-10 text-chili" aria-hidden="true" />
@@ -15,15 +15,14 @@ export default function InvoicePage({ order, restaurant, branch }: { order?: IOr
   const cancelled = order.status === 'cancelled';
   const paid = !cancelled && order.paymentStatus === 'paid';
   const status = cancelled ? 'Cancelled' : paid ? 'Paid' : order.paymentStatus === 'khata' ? 'On account' : 'Unpaid';
-  const date = order.createdAt ? new Intl.DateTimeFormat('en-PK', {
-    timeZone: 'Asia/Karachi', dateStyle: 'medium', timeStyle: 'short',
-  }).format(new Date(order.createdAt)) : '';
+  const date = order.createdAt ? clockOf(market.timeZone, 'en-GB', { dateStyle: 'medium', timeStyle: 'short', hour12: market.hour12 }).format(new Date(order.createdAt)) : '';
+  const money = (value: number) => formatMoney(value, market);
   const totals = [
-    ['Subtotal', rs(order.subtotal)],
-    ...(order.discount ? [['Discount', '− ' + rs(order.discount)]] : []),
-    ['Tax (' + order.taxRate + '%)', rs(order.tax)],
-    ...(order.deliveryFee ? [['Delivery', rs(order.deliveryFee)]] : []),
-    ...(order.serviceCharge ? [['Service charge', rs(order.serviceCharge)]] : []),
+    ['Subtotal', money(order.subtotal)],
+    ...(order.discount ? [['Discount', '− ' + money(order.discount)]] : []),
+    [taxLine(order.taxRate, market, order.taxIncluded), money(order.tax)],
+    ...(order.deliveryFee ? [['Delivery', money(order.deliveryFee)]] : []),
+    ...(order.serviceCharge ? [['Service charge', money(order.serviceCharge)]] : []),
   ];
   return (
     <main className="mx-auto max-w-xl px-4 py-8">
@@ -44,7 +43,7 @@ export default function InvoicePage({ order, restaurant, branch }: { order?: IOr
             <span className={paid ? 'font-semibold text-leaf' : 'font-semibold text-chili'}>{status}</span>
           </div>
           <p className="text-sm text-ink-3">{date}</p>
-          {paid && order.paymentMethod && <p className="text-sm text-ink-3">Payment: {order.paymentMethod === 'bank' ? 'Bank transfer' : order.paymentMethod}</p>}
+          {paid && order.paymentMethod && <p className="text-sm text-ink-3">Payment: {market.paymentLabels[order.paymentMethod]}</p>}
         </header>
         <table className="mt-3 w-full text-sm">
           <thead className="border-b border-rule"><tr><th className="py-2 text-start">Item</th><th className="py-2 text-end">Qty</th><th className="py-2 text-end">Rate</th><th className="py-2 text-end">Amount</th></tr></thead>
@@ -54,14 +53,14 @@ export default function InvoicePage({ order, restaurant, branch }: { order?: IOr
                 <p className="text-xs text-ink-3">{[item.includes?.map(part => (part.qty > 1 ? part.qty + '× ' : '') + part.name + (part.sizeName ? ' (' + part.sizeName + ')' : '')).join(', '), item.sizeName, item.addons?.map(addon => addon.name).join(', ')].filter(Boolean).join(' · ')}</p>
               </td>
               <td className="py-3 text-end align-top">{item.qty}</td>
-              <td className="py-3 ps-2 text-end align-top tabular-nums">{rupees.format(item.price)}</td>
-              <td className="py-3 ps-2 text-end align-top tabular-nums">{rupees.format(item.qty * item.price)}</td>
+              <td className="py-3 ps-2 text-end align-top tabular-nums">{formatNumber(item.price, market)}</td>
+              <td className="py-3 ps-2 text-end align-top tabular-nums">{formatNumber(item.qty * item.price, market)}</td>
             </tr>
           ))}</tbody>
         </table>
         <dl className="mt-4 space-y-1 text-sm">
           {totals.map(([label, value]) => <div key={label} className="flex justify-between gap-2"><dt>{label}</dt><dd className="tabular-nums">{value}</dd></div>)}
-          <div className="flex justify-between gap-2 border-t border-rule pt-3 text-xl font-semibold"><dt>Total</dt><dd className="tabular-nums">{rs(order.total)}</dd></div>
+          <div className="flex justify-between gap-2 border-t border-rule pt-3 text-xl font-semibold"><dt>Total</dt><dd className="tabular-nums">{money(order.total)}</dd></div>
         </dl>
       </article>
       <p className="mt-5 text-center text-xs text-ink-3">Verified against Restora's records, not a government tax verification service.</p>

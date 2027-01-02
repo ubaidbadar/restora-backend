@@ -6,10 +6,10 @@ import tourAt from '../../../utils/tour_at';
 /** The hall, as the real Tables page draws it: busy tables ringed in indigo with their bill and time, T4 among them. */
 const TABLES = [
   { name: 'T1', bill: '' },
-  { name: 'T2', bill: 'Rs 1,940 · 27 min' },
+  { name: 'T2', bill: '$46.00 · 27 min' },
   { name: 'T3', bill: '' },
-  { name: 'T4', bill: 'Rs 1,100 · 28 min' },
-  { name: 'T5', bill: 'Rs 3,840 · 12 min' },
+  { name: 'T4', bill: '$26.50 · 28 min' },
+  { name: 'T5', bill: '$92.00 · 12 min' },
   { name: 'T6', bill: '' },
 ];
 

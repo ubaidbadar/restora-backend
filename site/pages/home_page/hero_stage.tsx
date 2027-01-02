@@ -6,23 +6,23 @@ import StatusBar from './order_tour/status_bar';
 import tourAt from '../../utils/tour_at';
 
 const STATS = [
-  { label: 'Sales today', value: 'Rs 84,350', note: '61 orders' },
-  { label: 'Average order', value: 'Rs 1,383', note: '' },
+  { label: 'Sales today', value: '$4,860.50', note: '61 orders' },
+  { label: 'Average order', value: '$79.68', note: '' },
   { label: 'New customers', value: '7', note: 'Added today' },
-  { label: 'Khata outstanding', value: 'Rs 6,050', note: '2 customers owe' },
+  { label: 'Open tabs', value: '$186.00', note: '2 customers owe' },
 ];
 
 const TYPES = [
-  ['Dine-in', '38 orders', 'Rs 55,900'],
-  ['Takeaway', '17 orders', 'Rs 19,250'],
-  ['Delivery', '6 orders', 'Rs 9,200'],
-  ['Cancelled', '2 orders', 'Rs 2,100'],
+  ['Dine-in', '38 orders', '$3,420.00'],
+  ['Takeaway', '17 orders', '$986.50'],
+  ['Delivery', '6 orders', '$454.00'],
+  ['Cancelled', '2 orders', '$61.00'],
 ];
 
 const SPLIT = [
-  ['Cash (65%)', 'Rs 51,200'],
-  ['Card, JazzCash, Easypaisa, bank (35%)', 'Rs 27,350'],
-  ['Not collected yet (unpaid or khata)', 'Rs 5,800'],
+  ['Cash (24%)', '$1,069.30'],
+  ['Card, wallet, bank (76%)', '$3,402.35'],
+  ['Not collected yet (unpaid or on a tab)', '$388.85'],
 ];
 
 /**
@@ -57,8 +57,8 @@ export default function HeroStage() {
                 {/* On a phone the header keeps only Filter: New order is the round + in the bottom bar. */}
                 <div className="mb-5 flex justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="truncate text-[1.25rem] leading-[1.25] font-[650] tracking-[-0.015em] text-ink">Lahori Karahi House</p>
-                    <p className="mt-0.5 truncate text-sm text-app-muted">Gulberg</p>
+                    <p className="truncate text-[1.25rem] leading-[1.25] font-[650] tracking-[-0.015em] text-ink">Olive &amp; Ember</p>
+                    <p className="mt-0.5 truncate text-sm text-app-muted">Downtown</p>
                   </div>
                   <span className="grid size-11 shrink-0 place-items-center rounded-app-control border border-app-border-strong bg-paper text-ink">
                     <SlidersHorizontal className="size-[18px]" />
@@ -97,7 +97,7 @@ export default function HeroStage() {
                   <div className="rounded-app-card bg-paper p-4 shadow-[0_0_0_1px_var(--color-app-border),0_1px_2px_rgb(15_23_42/0.04)]">
                     <p className="mb-3 font-semibold tracking-[-0.005em] text-ink">Cash vs digital</p>
                     <p className="mb-4 h-2.5 overflow-hidden rounded-full bg-app-sunken">
-                      <span className="block h-full w-[65%] rounded-full bg-indigo" />
+                      <span className="block h-full w-[24%] rounded-full bg-indigo" />
                     </p>
                     <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-2.5 text-sm text-app-body">
                       {SPLIT.map(([label, total]) => (
@@ -135,14 +135,14 @@ export default function HeroStage() {
         </span>
         <span>
           <span className="block font-semibold">Booking at 9:30 pm, 6 guests</span>
-          <span className="block text-ink-3">Ahmed Raza · Table T12</span>
+          <span className="block text-ink-3">Daniel Reyes · Table T12</span>
         </span>
       </Note>
       <Note at={2.7} className="bottom-[5.5rem] sm:top-[74%] sm:bottom-auto sm:start-3 bg-leaf text-white">
         <Check className="size-5 shrink-0" strokeWidth={3} />
         <span>
-          <span className="block font-semibold">Order #27 paid by JazzCash</span>
-          <span className="block opacity-85">Rs 1,155, tax included</span>
+          <span className="block font-semibold">Order #27 paid by card</span>
+          <span className="block opacity-85">$29.15, tax included</span>
         </span>
       </Note>
     </div>

@@ -15,7 +15,7 @@ export async function tenantResolver(c: Context, next: Next) {
       return c.json({ message: 'Restaurant not found' }, 404);
     }
     c.set('restaurant', restaurant);
-    return runWithTenant(restaurantId, () => next());
+    return runWithTenant(restaurantId, () => next(), restaurant.settings ?? {});
   }
 
   // No restaurant: account-level routes still work, but any restaurant data query is refused.

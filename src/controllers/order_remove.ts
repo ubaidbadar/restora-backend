@@ -7,6 +7,7 @@ import AuditEntry from '../models/audit_entry';
 import PrintJob from '../models/print_job';
 import { auditActor } from '../utils/audit';
 import applyKhata from '../utils/khata';
+import inWords from '../utils/in_words';
 import claimOrderKhataReversal from '../utils/claim_order_khata_reversal';
 import httpError from '../utils/http_error';
 import isReplicaSet from '../utils/is_replica_set';
@@ -53,7 +54,7 @@ export default async function removeOrders(c: Context) {
           const customer = await Customer.exists({ _id: order.customerId }).session(session);
           if (customer) affectedCustomers.add(order.customerId);
           if (khata) {
-            if (!customer) throw httpError(409, 'The linked khata customer is missing. No orders were removed.');
+            if (!customer) throw httpError(409, inWords('The linked khata customer is missing. No orders were removed.'));
             await applyKhata({ customerId: order.customerId, delta: -khata, type: 'reversal',
               orderId: id, orderToken: order.dailyToken, note: `Order #${order.dailyToken} removed`,
               byName: actor.name, session, alsoInc: { orderCount: -1, totalSpent: -order.total } });

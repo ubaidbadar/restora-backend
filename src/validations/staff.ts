@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import PIN_PATTERN from '../constants/pin_pattern';
-import normalizePhone from '../utils/normalize_phone';
+import normalizePhone, { phoneHint } from '../utils/normalize_phone';
 import { isWeakPin } from '../utils/validate_pin';
 
 export const pinValidationSchema = z.object({
@@ -28,7 +28,7 @@ export const inviteValidationSchema = z
     }
     if (val.channel === 'phone') {
       if (!val.phone || !normalizePhone(val.phone)) {
-        ctx.addIssue({ code: 'custom', path: ['phone'], message: 'Enter a mobile number like 0300 1234567' });
+        ctx.addIssue({ code: 'custom', path: ['phone'], message: phoneHint() });
       }
     }
     if (val.branchScope === 'list' && (!val.branchIds || val.branchIds.length === 0)) {

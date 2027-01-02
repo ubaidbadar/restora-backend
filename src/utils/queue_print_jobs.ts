@@ -1,9 +1,10 @@
+import { clockOf } from '@shared/clock';
 import MenuItem from '../models/menu_item';
 import PrintAgent, { type IPrinter } from '../models/print_agent';
 import PrintJob from '../models/print_job';
 import type { IOrder } from '../models/order';
 import { toObjectId } from './auth_users';
-import { getTenantId } from '../middlewares/tenant_context';
+import { getMarket, getTenantId } from '../middlewares/tenant_context';
 
 /**
  * Makes the slips of an order for the printers of its branch that print `kind`: a kitchen slip per kitchen printer (only
@@ -34,8 +35,9 @@ export default async function queuePrintJobs(
   const categoryOf = (itemId: string, dishes: { _id: unknown; categoryId: string }[]) => dishes.find((dish) => String(dish._id) === itemId)?.categoryId;
   const snapshot = JSON.parse(JSON.stringify(order)) as Record<string, unknown> & { items: IOrder['items'] };
   const createdAt = new Date(String(snapshot.createdAt ?? ''));
-  if (Number.isFinite(createdAt.getTime())) snapshot.receiptDate = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Asia/Karachi', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true,
+  const { timeZone, hour12 } = getMarket();
+  if (Number.isFinite(createdAt.getTime())) snapshot.receiptDate = clockOf(timeZone, 'en-GB', {
+    day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12,
   }).format(createdAt);
   // The token is printed as it is, so every agent, also one installed before changes, prints the label.
   if (change) snapshot.dailyToken = `${order.dailyToken} ${change.label}`;

@@ -3,9 +3,9 @@ import StatusBar from './status_bar';
 import tourAt from '../../../utils/tour_at';
 
 const DISHES = [
-  { name: 'Seekh Kabab (4 pcs)', price: 'Rs 680', tap: 0.4 },
-  { name: 'Chicken Tikka', price: 'Rs 420', tap: 0.9 },
-  { name: 'Roghni Naan', price: 'Rs 60', tap: undefined },
+  { name: 'Garlic Prawns', price: '$12.50', tap: 0.4 },
+  { name: 'Grilled Chicken', price: '$14.00', tap: 0.9 },
+  { name: 'Flatbread', price: '$4.00', tap: undefined },
 ];
 
 /** A dish's + once tapped becomes how many, as on the real menu. */
@@ -38,20 +38,20 @@ export default function MenuScene() {
       <div className="bg-night pb-4 text-white">
         <StatusBar time="7:03" light />
         <div className="px-4">
-          <p className="display text-[1.35rem]">Lahori Karahi House</p>
+          <p className="display text-[1.35rem]">Olive &amp; Ember</p>
           <p className="mt-1 text-[0.72rem] text-moon">
-            Gulberg · <span className="rounded-slip bg-haldi px-1 py-px font-semibold text-ink">Table T4</span>
+            Downtown · <span className="rounded-slip bg-haldi px-1 py-px font-semibold text-ink">Table T4</span>
           </p>
         </div>
       </div>
       <div className="flex gap-1.5 border-b border-rule px-3 py-2 text-[0.68rem] font-semibold text-ink-2">
-        {['Karahi', 'Rice', 'BBQ', 'Desi', 'Bread'].map((name) => (
-          <span key={name} className={`rounded-full border px-2.5 py-1 ${name === 'BBQ' ? 'border-indigo text-indigo' : 'border-rule bg-paper'}`}>
+        {['Mains', 'Grill', 'Salads', 'Sides', 'Drinks'].map((name) => (
+          <span key={name} className={`rounded-full border px-2.5 py-1 ${name === 'Grill' ? 'border-indigo text-indigo' : 'border-rule bg-paper'}`}>
             {name}
           </span>
         ))}
       </div>
-      <p className="px-4 pt-3 font-sans text-[0.9rem] font-bold text-ink">BBQ</p>
+      <p className="px-4 pt-3 font-sans text-[0.9rem] font-bold text-ink">Grill</p>
       <ul className="mt-2 flex flex-col gap-2 px-3">
         {DISHES.map((dish) => (
           <li key={dish.name} className="flex items-end justify-between rounded-[16px] bg-paper p-3 shadow-slip">
@@ -71,8 +71,8 @@ export default function MenuScene() {
             <ShoppingBag className="size-4" />
             <span className="flex-1">View your order</span>
             <span className="grid">
-              <span className="[grid-area:1/1] motion-safe:tour-hide motion-reduce:hidden" style={tourAt(0.9)}>Rs 680</span>
-              <span className="[grid-area:1/1] motion-safe:tour-pop" style={tourAt(0.9)}>Rs 1,100</span>
+              <span className="[grid-area:1/1] motion-safe:tour-hide motion-reduce:hidden" style={tourAt(0.9)}>$12.50</span>
+              <span className="[grid-area:1/1] motion-safe:tour-pop" style={tourAt(0.9)}>$26.50</span>
             </span>
           </span>
         </div>
@@ -87,15 +87,15 @@ export default function MenuScene() {
         <span className="mx-auto mb-2 block h-1 w-8 rounded-full bg-rule" />
         <p className="text-[0.85rem] font-bold text-ink">Your order</p>
         <p className="mt-2 flex justify-between border-b border-rule pb-1.5 text-[0.72rem] text-ink-2">
-          <span>Seekh Kabab (4 pcs)</span>
+          <span>Garlic Prawns</span>
           <span>× 1</span>
         </p>
         <p className="mt-1.5 flex justify-between text-[0.72rem] text-ink-2">
-          <span>Chicken Tikka</span>
+          <span>Grilled Chicken</span>
           <span>× 1</span>
         </p>
         <span className="mt-3 flex min-h-10 items-center justify-between rounded-control bg-indigo px-3.5 text-[0.75rem] font-semibold text-white motion-safe:tour-tap" style={tourAt(2.5)}>
-          Send to the kitchen <span>Rs 1,100</span>
+          Send to the kitchen <span>$26.50</span>
         </span>
         <p className="mt-1.5 text-center text-[0.6rem] text-ink-3">You pay at the end. Tax, if any, is added on the bill.</p>
       </div>

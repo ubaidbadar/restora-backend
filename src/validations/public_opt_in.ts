@@ -1,10 +1,9 @@
 import { z } from 'zod';
-import { phoneSchema } from './customer';
 
 /** A guest at a table agreeing to WhatsApp offers. */
 export const publicOptInSchema = z.object({
   name: z.string().trim().max(80).optional(),
-  phone: phoneSchema,
+  phone: z.string().trim().min(1, 'Enter your phone number').max(40),
   consent: z.literal(true, { error: 'Tick the box to agree' }),
 });
 

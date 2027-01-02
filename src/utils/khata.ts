@@ -18,15 +18,16 @@ interface ApplyKhataParams {
 }
 
 /**
- * Moves a customer's khata balance with an atomic `$inc` and writes the ledger line with the balance it produced.
+ * Moves a customer's khata balance with one atomic update and writes the ledger line with the balance it produced.
  * Two payments at the same moment can no longer overwrite each other.
  */
 export default async function applyKhata(params: ApplyKhataParams) {
   const { customerId, delta, type, note, orderToken, orderId, byName, session, alsoInc } = params;
   const customer = await Customer.findOneAndUpdate(
     { _id: customerId },
-    { $inc: { khataBalance: delta, ...alsoInc } },
-    { returnDocument: 'after', session }
+    // Cents added up drift (0.1 + 0.2), and a settled account must be exactly 0, so the sums are rounded in the same atomic write.
+    [{ $set: Object.fromEntries(Object.entries({ khataBalance: delta, ...alsoInc }).map(([field, by]) => [field, { $round: [{ $add: [{ $ifNull: [`$${field}`, 0] }, by] }, 4] }])) }],
+    { returnDocument: 'after', session, updatePipeline: true }
   );
   if (!customer) throw httpError(404, 'Customer not found');
 

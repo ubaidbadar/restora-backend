@@ -2,6 +2,9 @@ import type { Context } from 'hono';
 import type { PipelineStage } from 'mongoose';
 import type { z } from 'zod';
 import { restaurantSettingsSnapshot } from '../models/settings';
+import { marketOf } from '@shared/market';
+import defaultTax from '../constants/default_tax';
+import Order from '../models/order';
 import Restaurant from '../models/restaurant';
 import logAudit, { auditActor } from '../utils/audit';
 import httpError from '../utils/http_error';
@@ -18,7 +21,7 @@ export function getSettings(c: Context) {
   return c.json({ ...restaurantSettingsSnapshot(settings), restaurantName: restaurant.name, logo: restaurant.logo });
 }
 
-async function saveSettings(c: Context, { restaurantName, logo, ...groups }: SettingsUpdate) {
+async function saveSettings(c: Context, { restaurantName, logo, country, timeZone, pricesIncludeTax, ...groups }: SettingsUpdate) {
   const workplace = c.get('workplace') as Workplace;
   const updatedAt = new Date().toISOString();
   const taxSet = Object.keys(groups.taxByPaymentMethod ?? {}).length > 0;
@@ -30,7 +33,7 @@ async function saveSettings(c: Context, { restaurantName, logo, ...groups }: Set
       settings: {
         $mergeObjects: [
           { $ifNull: ['$settings', { $literal: restaurantSettingsSnapshot(workplace.settings) }] },
-          { updatedAt, ...(taxSet && { taxSet: true }) },
+          { updatedAt, ...(taxSet && { taxSet: true }), ...(country && { country }), ...(timeZone && { timeZone }), ...(pricesIncludeTax !== undefined && { pricesIncludeTax }) },
         ],
       },
     },
@@ -56,6 +59,15 @@ async function saveSettings(c: Context, { restaurantName, logo, ...groups }: Set
 
 export async function updateSettings(c: Context) {
   const body = c.get('validatedJson') as SettingsUpdate;
+  const current = marketOf((c.get('workplace') as Workplace).settings);
+  if (body.country && body.country !== current.country) {
+    // Amounts are saved without a currency, so a new country would turn Rs 500 into $500.
+    if (await Order.exists({})) return c.json({ message: `This restaurant already has orders in ${current.currency}, so its country can no longer change` }, 409);
+    const next = marketOf({ country: body.country, timeZone: body.timeZone, pricesIncludeTax: body.pricesIncludeTax });
+    body.timeZone = next.timeZone;
+    body.pricesIncludeTax = next.taxIncluded;
+    body.taxByPaymentMethod ??= defaultTax(next.country);
+  }
   const logo = await storeImage(c, body.logo, 'logos');
   const saved = await saveSettings(c, { ...body, logo });
   await logAudit({ action: 'settings.updated', actor: auditActor(c), target: { type: 'settings' } });

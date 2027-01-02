@@ -254,6 +254,21 @@ describe('Hardening', () => {
     expect(((await again.json()) as Json)._id).toBe(order._id);
   });
 
+  it('keeps the name of the waiter whose phone took the order when the counter PC sends it', async () => {
+    const body = { type: 'takeaway', items: [{ itemId: dishId, addonIds: [], qty: 1 }], paymentStatus: 'unpaid', clientId: 'wifi-order-0001', placedAt: new Date().toISOString(), takenByName: ' Ali ' };
+    const res = await api(a, 'POST', '/orders', body);
+    expect(res.status).toBe(201);
+    const order = (await res.json()) as Json;
+    expect(order.takenBy).toBe('Ali');
+    // The log still says which account sent it.
+    expect(order.entries[0].actor.name).not.toBe('Ali');
+    // The phone sends its own copy later: the same order comes back.
+    const { takenByName: _name, ...fromPhone } = body;
+    const again = await api(a, 'POST', '/orders', fromPhone);
+    expect(again.status).toBe(200);
+    expect(await again.json()).toMatchObject({ _id: order._id, takenBy: 'Ali' });
+  });
+
   it('saves why, by whom and when an order was cancelled', async () => {
     const order = (await (await api(a, 'POST', '/orders', { type: 'takeaway', items: [{ itemId: dishId, addonIds: [], qty: 1 }], paymentStatus: 'unpaid' })).json()) as Json;
     expect((await api(a, 'POST', `/orders/${order._id}/cancel`, { reason: 'other' })).status).toBe(400);

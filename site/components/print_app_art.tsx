@@ -1,10 +1,10 @@
 import RestoraSymbol from '../icons/restora_symbol';
 
 const SLIP_LINES = [
-  ['2', 'Chicken karahi (half)'],
-  ['4', 'Roghni naan'],
-  ['1', 'Raita'],
-  ['2', 'Fresh lime'],
+  ['2', 'Margherita pizza'],
+  ['4', 'Flatbread'],
+  ['1', 'Side salad'],
+  ['2', 'Lemonade'],
 ];
 
 const PRINTERS = [

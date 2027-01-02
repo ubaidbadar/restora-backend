@@ -32,9 +32,11 @@ describe('WhatsApp phone normalization', () => {
     expect(whatsappPhone('03001234567')).toBe('03001234567');
     expect(graphPhone('03001234567')).toBe('923001234567');
   });
-  it('rejects foreign or malformed numbers', () => {
+  it('keeps numbers from other countries with their country, and rejects malformed ones', () => {
     expect(whatsappPhone('12345')).toBeNull();
-    expect(graphPhone('+14155552671')).toBeNull();
+    expect(whatsappPhone('14155552671')).toBe('+14155552671');
+    expect(graphPhone('+14155552671')).toBe('14155552671');
+    expect(whatsappPhone('922135761234')).toBeNull();
   });
 });
 describe('Stored-order invoice', () => {
@@ -48,7 +50,7 @@ describe('Stored-order invoice', () => {
     const message = invoiceMessage(order, 'Restaurant Test');
     expect(message).toContain('Order #42');
     expect(message).toContain('2 x Chicken Karahi');
-    expect(message).toContain('Rs 2800');
+    expect(message).toContain('Rs 2,800');
     expect(message).toContain('Payment: Not paid yet');
     expect(message).toContain('Date: ');
     expect(message).not.toContain('2026-11-09T10:00:00.000Z');
@@ -58,7 +60,7 @@ describe('Stored-order invoice', () => {
     const source = Buffer.from(pdf).toString('ascii');
     expect(source.startsWith('%PDF-1.4')).toBe(true);
     expect(source).toContain('Chicken Karahi');
-    expect(source).toContain('TOTAL: Rs 2800');
+    expect(source).toContain('TOTAL: Rs 2,800');
     expect(source).toContain('Payment: Not paid yet');
     expect(source).not.toContain('2026-11-09T10:00:00.000Z');
     expect(source).toContain('%%EOF');

@@ -1,10 +1,13 @@
-const MOBILE = /^(?:\+92|0092|92|0)?(3\d{9})$/;
+import { toPhone } from '@shared/phone';
+import { getMarket } from '../middlewares/tenant_context';
 
-const SEPARATORS = /[\s\-().]/g;
-
-/** 03XXXXXXXXX, +923XXXXXXXXX, 923XXXXXXXXX or 00923XXXXXXXXX becomes +923XXXXXXXXX; anything else is null. */
+/** A number as it is saved (+923001234567), read the way people write it in the restaurant's country; null when it is not one. */
 export default function normalizePhone(input: string): string | null {
-  if (!input || typeof input !== 'string') return null;
-  const match = MOBILE.exec(input.replace(SEPARATORS, ''));
-  return match && match[1] ? `+92${match[1]}` : null;
+  return toPhone(input, getMarket());
 }
+
+/** What to say when it is not one. */
+export const phoneHint = () => {
+  const { country, samplePhone } = getMarket();
+  return `Enter a ${country === 'PK' ? 'mobile' : 'phone'} number like ${samplePhone}`;
+};

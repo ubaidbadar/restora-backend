@@ -245,6 +245,8 @@ paths:
               type: object
               required: [name, branchName]
               properties:
+                country: { type: string, description: 'ISO code, e.g. PK or GB; PK when left out' }
+                timeZone: { type: string, description: "The country's main one when left out" }
                 name: { type: string, minLength: 1, maxLength: 80 }
                 branchName: { type: string, minLength: 1, maxLength: 60 }
                 area: { type: [string, 'null'] }
@@ -637,7 +639,7 @@ paths:
         (audit history up to 200 items, oldest first).
       x-permission: orders:view
       parameters:
-        - { name: date, in: query, description: 'Day in Pakistan time (YYYY-MM-DD). Defaults to today.', schema: { type: string, format: date } }
+        - { name: date, in: query, description: 'Day on the restaurant''s clock (YYYY-MM-DD). Defaults to today.', schema: { type: string, format: date } }
         - { name: from, in: query, description: 'Start day for a range (YYYY-MM-DD)', schema: { type: string, format: date } }
         - { name: to, in: query, description: 'End day for a range (YYYY-MM-DD)', schema: { type: string, format: date } }
         - { name: since, in: query, description: 'Only orders changed from this timestamp on (ISO 8601)', schema: { type: string, format: date-time } }
@@ -1767,7 +1769,7 @@ paths:
       x-permission: reports:view
       parameters:
         - { name: scope, in: query, description: '`all` needs reports:view_all_branches', schema: { type: string, enum: [branch, all], default: branch } }
-        - { name: date, in: query, description: 'Day in Pakistan time (YYYY-MM-DD). Defaults to today.', schema: { type: string, format: date } }
+        - { name: date, in: query, description: 'Day on the restaurant''s clock (YYYY-MM-DD). Defaults to today.', schema: { type: string, format: date } }
       responses:
         '200': { $ref: '#/components/responses/Json' }
 
@@ -2055,7 +2057,7 @@ components:
         name: { type: string }
     Phone:
       type: string
-      description: A Pakistani mobile number like 0300 1234567; saved as +923…
+      description: A phone number as written in the restaurant's country (0300 1234567 in Pakistan, 07400 123456 in the UK); saved with the country (+923…)
       example: 0300 1234567
     Permission:
       type: string
@@ -2092,7 +2094,7 @@ components:
     OrderType: { type: string, enum: [dine_in, takeaway, delivery] }
     OrderStatus: { type: string, enum: [pending, new, preparing, ready, out_for_delivery, completed, cancelled] }
     CancelReason: { type: string, enum: [customer_left, wrong_order, out_of_stock, duplicate, other] }
-    PaymentMethod: { type: string, enum: [cash, card, jazzcash, easypaisa, bank] }
+    PaymentMethod: { type: string, enum: [cash, card, jazzcash, easypaisa, bank, wallet], description: 'jazzcash and easypaisa are used in Pakistan; wallet is the local mobile wallet elsewhere (UPI, M-Pesa, Pix…)' }
     PaymentStatus: { type: string, enum: [paid, unpaid, khata] }
     ReservationStatus: { type: string, enum: [pending, confirmed, seated, cancelled] }
 
@@ -2187,6 +2189,9 @@ components:
       properties:
         restaurantName: { type: string, minLength: 1 }
         logo: { type: [string, 'null'] }
+        country: { type: string, description: 'ISO code, e.g. PK or GB. Sets the currency, phone numbers, tax words and payment methods. 409 once the restaurant has orders.' }
+        timeZone: { type: string, description: 'e.g. Asia/Karachi. Days, daily numbers, deals and reports follow it.' }
+        pricesIncludeTax: { type: boolean, description: 'Menu prices already hold the tax: bills show it instead of adding it.' }
         taxByPaymentMethod:
           type: object
           description: Percent, 0 to 100
@@ -2196,6 +2201,7 @@ components:
             jazzcash: { type: number, minimum: 0, maximum: 100 }
             easypaisa: { type: number, minimum: 0, maximum: 100 }
             bank: { type: number, minimum: 0, maximum: 100 }
+            wallet: { type: number, minimum: 0, maximum: 100 }
         whatsappTemplates:
           type: object
           properties:
@@ -2228,7 +2234,7 @@ components:
         addonGroupIds: { type: array, items: { type: string }, default: [] }
         includes: { type: array, maxItems: 20, items: { $ref: '#/components/schemas/DealPart' }, description: 'A deal: the dishes in it (plain dishes, not deals). Empty for a dish. A dish in a deal cannot be deleted.' }
         days: { type: array, items: { type: integer, minimum: 0, maximum: 6 }, description: 'Days it is sold on, 0 is Sunday; empty is every day' }
-        from: { type: string, description: "'HH:mm' in Pakistan time, with to; '' is all day. to before from runs past midnight. Orders outside are refused." }
+        from: { type: string, description: "'HH:mm' on the restaurant clock, with to; '' is all day. to before from runs past midnight. Orders outside are refused." }
         to: { type: string }
         hidden: { type: boolean, default: false }
     MenuItemUpdate:
@@ -2243,7 +2249,7 @@ components:
         addonGroupIds: { type: array, items: { type: string } }
         includes: { type: array, maxItems: 20, items: { $ref: '#/components/schemas/DealPart' }, description: 'A deal: the dishes in it (plain dishes, not deals). Empty for a dish. A dish in a deal cannot be deleted.' }
         days: { type: array, items: { type: integer, minimum: 0, maximum: 6 }, description: 'Days it is sold on, 0 is Sunday; empty is every day' }
-        from: { type: string, description: "'HH:mm' in Pakistan time, with to; '' is all day. to before from runs past midnight. Orders outside are refused." }
+        from: { type: string, description: "'HH:mm' on the restaurant clock, with to; '' is all day. to before from runs past midnight. Orders outside are refused." }
         to: { type: string }
         hidden: { type: boolean }
     DealPart:
@@ -2346,6 +2352,7 @@ components:
         paymentStatus: { allOf: [{ $ref: '#/components/schemas/PaymentStatus' }], default: unpaid }
         clientId: { type: string, minLength: 8, maxLength: 64, description: 'Made on the device; makes retries safe' }
         placedAt: { type: string, format: date-time, description: 'When it was taken, if offline' }
+        takenByName: { type: string, maxLength: 80, description: 'Who took it, when the counter PC sends an order taken on a phone over Wi-Fi' }
     OrderEdit:
       type: object
       required: [items, type]
@@ -2396,6 +2403,7 @@ components:
         discount: { type: number }
         taxRate: { type: number }
         tax: { type: number }
+        taxIncluded: { type: boolean, description: 'tax is part of total instead of added to it' }
         deliveryFee: { type: number }
         total: { type: number }
         paymentMethod: { $ref: '#/components/schemas/PaymentMethod' }
@@ -2406,7 +2414,7 @@ components:
         address: { type: string }
         rider: { type: string }
         takenBy: { type: string }
-        dayKey: { type: string, description: YYYY-MM-DD in Pakistan time }
+        dayKey: { type: string, description: YYYY-MM-DD on the restaurant clock }
         clientId: { type: string }
         placedAt: { type: string, format: date-time }
         cancellation:

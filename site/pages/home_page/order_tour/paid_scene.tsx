@@ -6,11 +6,10 @@ import tourAt from '../../../utils/tour_at';
 
 /** Each way to pay with its own total: tax is set per payment method (here 16% cash, 5% the rest). */
 const METHODS = [
-  ['Cash', 'Rs 1,276'],
-  ['Card', 'Rs 1,155'],
-  ['JazzCash', 'Rs 1,155'],
-  ['Easypaisa', 'Rs 1,155'],
-  ['Bank transfer', 'Rs 1,155'],
+  ['Cash', '$29.15'],
+  ['Card', '$29.15'],
+  ['Mobile wallet', '$29.15'],
+  ['Bank transfer', '$29.15'],
 ];
 
 /**
@@ -23,8 +22,8 @@ export default function PaidScene() {
       <StatusBar time="8:12" />
       <div className="flex items-end justify-between gap-2 px-3 pt-1">
         <div className="min-w-0">
-          <p className="text-[0.85rem] leading-tight font-semibold text-ink">Lahori Karahi House</p>
-          <p className="text-[0.6rem] text-app-muted">Gulberg</p>
+          <p className="text-[0.85rem] leading-tight font-semibold text-ink">Olive &amp; Ember</p>
+          <p className="text-[0.6rem] text-app-muted">Downtown</p>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
           <span className="grid size-[1.85rem] place-items-center rounded-[5px] border border-app-border-strong bg-paper text-ink">
@@ -41,22 +40,22 @@ export default function PaidScene() {
         <div className="border-e border-b border-rule p-3">
           <p className="text-[0.6rem] text-ink-3">Sales today</p>
           <p className="grid text-[1.05rem] font-bold">
-            <span className="[grid-area:1/1] motion-safe:tour-hide motion-reduce:hidden" style={tourAt(2.3)}>Rs 83,195</span>
-            <span className="[grid-area:1/1] motion-safe:tour-pop" style={tourAt(2.3)}>Rs 84,350</span>
+            <span className="[grid-area:1/1] motion-safe:tour-hide motion-reduce:hidden" style={tourAt(2.3)}>$4,831.35</span>
+            <span className="[grid-area:1/1] motion-safe:tour-pop" style={tourAt(2.3)}>$4,860.50</span>
           </p>
           <p className="text-[0.58rem] text-ink-3">61 orders</p>
         </div>
         <div className="border-b border-rule p-3">
           <p className="text-[0.6rem] text-ink-3">Average order</p>
-          <p className="text-[1.05rem] font-bold">Rs 1,383</p>
+          <p className="text-[1.05rem] font-bold">$79.68</p>
         </div>
         <div className="border-e border-rule p-3">
           <p className="text-[0.6rem] text-ink-3">New customers</p>
           <p className="text-[1.05rem] font-bold">7</p>
         </div>
         <div className="p-3">
-          <p className="text-[0.6rem] text-ink-3">Khata outstanding</p>
-          <p className="text-[1.05rem] font-bold">Rs 6,050</p>
+          <p className="text-[0.6rem] text-ink-3">Open tabs</p>
+          <p className="text-[1.05rem] font-bold">$186.00</p>
         </div>
       </div>
       <div className="mx-3 mt-2 rounded-[8px] bg-paper p-3 text-[0.65rem] text-ink-2 shadow-slip">
@@ -64,8 +63,8 @@ export default function PaidScene() {
         <div className="mt-2 flex h-1.5 overflow-hidden rounded-full bg-canvas">
           <span className="w-[46%] rounded-full bg-indigo" />
         </div>
-        <p className="mt-1.5 flex justify-between gap-3"><span>Cash (46%)</span><span className="font-semibold whitespace-nowrap text-ink">Rs 38,800</span></p>
-        <p className="flex justify-between gap-3"><span>Card, JazzCash, Easypaisa, bank (54%)</span><span className="font-semibold whitespace-nowrap text-ink">Rs 45,550</span></p>
+        <p className="mt-1.5 flex justify-between gap-3"><span>Cash (24%)</span><span className="font-semibold whitespace-nowrap text-ink">$1,166.50</span></p>
+        <p className="flex justify-between gap-3"><span>Card, wallet, bank (76%)</span><span className="font-semibold whitespace-nowrap text-ink">$3,694.00</span></p>
       </div>
 
       {/* Order #1's Pay sheet, over the board. */}
@@ -78,8 +77,8 @@ export default function PaidScene() {
             {METHODS.map(([method, total]) => (
               <li
                 key={method}
-                className={`flex justify-between rounded-[5px] px-3 py-1.5 text-[0.7rem] text-ink ring-1 ring-ink-3/50 ${method === 'JazzCash' ? 'motion-safe:tour-tap' : ''}`}
-                style={method === 'JazzCash' ? tourAt(1.4) : undefined}
+                className={`flex justify-between rounded-[5px] px-3 py-1.5 text-[0.7rem] text-ink ring-1 ring-ink-3/50 ${method === 'Card' ? 'motion-safe:tour-tap' : ''}`}
+                style={method === 'Card' ? tourAt(1.4) : undefined}
               >
                 <span>{method}</span>
                 <span>{total}</span>
@@ -92,7 +91,7 @@ export default function PaidScene() {
       {/* The app's toast: a tick, what happened, and a close button. */}
       <div className="absolute inset-x-3 bottom-[3.9rem] flex items-center gap-2 rounded-[5px] bg-paper px-3 py-2.5 text-[0.68rem] text-ink shadow-lift ring-1 ring-rule motion-safe:tour-pop" style={tourAt(2.1)}>
         <CircleCheck className="size-3.5 text-leaf" />
-        <span className="flex-1">Order #1 paid by JazzCash</span>
+        <span className="flex-1">Order #1 paid by card</span>
         <X className="size-3 text-ink-3" />
       </div>
       <StaffNav active="Home" />

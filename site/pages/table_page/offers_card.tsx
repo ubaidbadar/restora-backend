@@ -6,7 +6,7 @@ import Input from '../../ui/input';
 import offersSchema from './schema';
 
 /** "Get offers on WhatsApp" at the end of the menu: the guest leaves their number by choice. The thank-you replaces it. */
-export default function OffersCard({ code, restaurantName }: { code: string; restaurantName: string }) {
+export default function OffersCard({ code, restaurantName, samplePhone }: { code: string; restaurantName: string; samplePhone: string }) {
   return (
     <section aria-labelledby="offers-title" className="rounded-panel bg-paper p-5 shadow-slip">
       <h2 id="offers-title" className="flex items-center gap-2 text-[1.2rem] font-bold">
@@ -31,7 +31,7 @@ export default function OffersCard({ code, restaurantName }: { code: string; res
             <>
               <p className="text-[0.95rem] text-ink-2">Deals and new dishes from {restaurantName}, now and then. Your number stays with the restaurant.</p>
               <Input autoComplete="name" placeholder="Your name (optional)" aria-label="Your name (optional)" maxLength={80} error={errors.name?.message as string} {...register('name')} />
-              <Input type="tel" inputMode="tel" autoComplete="tel" required placeholder="0300 1234567" aria-label="Mobile number" error={errors.phone?.message as string} {...register('phone')} />
+              <Input type="tel" inputMode="tel" autoComplete="tel" required placeholder={samplePhone} aria-label="Phone number" error={errors.phone?.message as string} {...register('phone')} />
               <Checkbox required label={`Send me offers from ${restaurantName} on WhatsApp`} error={errors.consent?.message as string} {...register('consent')} />
               {error && (
                 <p role="alert" className="text-[0.95rem] font-semibold text-chili">

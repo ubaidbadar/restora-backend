@@ -1,5 +1,5 @@
+import PAYMENT_METHODS, { type PaymentMethod } from '../constants/payment_methods';
 import mongoose, { Schema, type Document, type Model } from 'mongoose';
-import type { PaymentMethod } from '../constants/payment_methods';
 import tenantPlugin from './plugins/tenant_plugin';
 import randomToken from '../utils/random_token';
 import ORDER_STATUSES, { type OrderStatus } from '../constants/order_status';
@@ -59,6 +59,8 @@ export interface IOrder {
   discount: number;
   taxRate: number;
   tax: number;
+  /** The prices held the tax when the order was taken: `tax` is part of the total, not added to it. */
+  taxIncluded?: boolean;
   deliveryFee: number;
   /** Dine-in service charge configuration and applied amount. */
   serviceChargeType?: 'percentage' | 'fixed';
@@ -66,7 +68,7 @@ export interface IOrder {
   serviceCharge: number;
   total: number;
   payments?: { method: PaymentMethod | 'khata'; amount: number }[];
-  paymentMethod?: 'cash' | 'card' | 'jazzcash' | 'easypaisa' | 'bank';
+  paymentMethod?: PaymentMethod;
   paymentStatus: 'paid' | 'unpaid' | 'khata';
   /** Stable identity of a payment submission, used to reconcile a lost response. */
   paymentRequestId?: string;
@@ -78,7 +80,7 @@ export interface IOrder {
   rider?: string;
   /** Name of the person who placed the order, printed on the receipt. */
   takenBy?: string;
-  dayKey: string; // YYYY-MM-DD in PKT for querying/indexing
+  dayKey: string; // YYYY-MM-DD on the restaurant's clock, for querying/indexing
   /** Made on the device that took the order; sending it again (offline sync, a retry) returns the same order. */
   clientId?: string;
   /** When the order was taken, if that was before it reached the server (taken offline). */
@@ -153,13 +155,14 @@ const OrderSchema = new Schema<IOrder>(
     discount: { type: Number, required: true, default: 0 },
     taxRate: { type: Number, required: true, default: 0 },
     tax: { type: Number, required: true, default: 0 },
+    taxIncluded: { type: Boolean },
     deliveryFee: { type: Number, required: true, default: 0 },
     serviceChargeType: { type: String, enum: ['percentage', 'fixed'] },
     serviceChargeValue: { type: Number, min: 0 },
     serviceCharge: { type: Number, required: true, default: 0 },
     total: { type: Number, required: true, default: 0 },
-    payments: { type: [new Schema({ method: { type: String, required: true }, amount: { type: Number, required: true, min: 1 } }, { _id: false })], default: undefined },
-    paymentMethod: { type: String, enum: ['cash', 'card', 'jazzcash', 'easypaisa', 'bank'] },
+    payments: { type: [new Schema({ method: { type: String, required: true }, amount: { type: Number, required: true, min: 0 } }, { _id: false })], default: undefined },
+    paymentMethod: { type: String, enum: PAYMENT_METHODS },
     paymentStatus: { type: String, enum: ['paid', 'unpaid', 'khata'], default: 'unpaid', index: true },
     paymentRequestId: { type: String },
     paymentRequestFingerprint: { type: String },

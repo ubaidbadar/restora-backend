@@ -116,8 +116,8 @@ describe('Site', () => {
   });
   it('serves every marketing page as HTML with its own title, and no script', async () => {
     for (const [path, title] of [
-      ['/', 'Restora: Orders, tables and khata for your restaurant'],
-      ['/features', 'Restaurant POS features: orders, QR tables, khata | Restora'],
+      ['/', 'Restora: Orders, tables and payments for your restaurant'],
+      ['/features', 'Restaurant POS features: orders, QR tables, offline | Restora'],
       ['/pricing', 'Pricing: free restaurant software, no card | Restora'],
       ['/contact', 'Contact us on WhatsApp or email | Restora'],
       ['/privacy', 'Privacy policy | Restora'],

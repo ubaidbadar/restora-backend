@@ -32,7 +32,7 @@ export interface IMenuItem {
   includes: IDealPart[];
   /** Days it is sold on, 0 (Sunday) to 6; empty is every day. */
   days: number[];
-  /** Hours it is sold in, 'HH:mm' in Pakistan time; empty is all day. `to` before `from` runs past midnight. */
+  /** Hours it is sold in, 'HH:mm' on the restaurant's clock; empty is all day. `to` before `from` runs past midnight. */
   from: string;
   to: string;
   soldOutBranchIds: string[];

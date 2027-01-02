@@ -3,12 +3,12 @@ import SITE from './site';
 
 /** Every page of the site. The table's menu is not here: it loads its data per request (see site/server.tsx). */
 const ROUTES: SiteRoute[] = [
-  { path: '/', page: 'home_page', load: () => import('../pages/home_page'), meta: { description: 'Restaurant software for Pakistan: QR ordering at the table, a live orders board, khata, bookings and WhatsApp in one app. Works offline. Free, no card needed.', canonical: '/' } },
+  { path: '/', page: 'home_page', load: () => import('../pages/home_page'), meta: { description: 'Restaurant POS that works without internet: QR ordering at the table, a live orders board, customer tabs and bookings in one app. Works offline. Free, no card needed.', canonical: '/' } },
   {
     path: '/features',
     page: 'features_page',
     load: () => import('../pages/features_page'),
-    meta: { title: 'Restaurant POS features: orders, QR tables, khata', description: 'Orders, QR ordering at the table, automatic kitchen printing, deals, order history, themes and dark mode, reservations, khata, offline orders, a POS with PINs, staff roles and branches: everything Restora does.', canonical: '/features' },
+    meta: { title: 'Restaurant POS features: orders, QR tables, offline', description: 'Orders, QR ordering at the table, automatic kitchen printing, deals, order history, themes and dark mode, reservations, customer tabs, offline orders, a POS with PINs, staff roles and branches: everything Restora does.', canonical: '/features' },
   },
   {
     path: '/pricing',
@@ -39,10 +39,10 @@ const ROUTES: SiteRoute[] = [
     path: '/about',
     page: 'about_page',
     load: () => import('../pages/about_page'),
-    meta: { title: 'About: restaurant software made in Pakistan', description: 'Restora is made in Pakistan for Pakistani restaurants: simple enough for a waiter, complete enough for an owner with several branches.', canonical: '/about' },
+    meta: { title: 'About: restaurant software that works anywhere', description: 'Restora is made for restaurants everywhere: simple enough for a waiter, complete enough for an owner with several branches.', canonical: '/about' },
   },
   { path: '/privacy', page: 'privacy_page', load: () => import('../pages/privacy_page'), meta: { title: 'Privacy policy', description: 'What Restora stores, why, who can see it, and how to have it deleted.', canonical: '/privacy' } },
-  { path: '/terms', page: 'terms_page', load: () => import('../pages/terms_page'), meta: { title: 'Terms of use', description: 'The terms for using Restora, the restaurant software for orders, tables and khata: your account, your data, and what each side agrees to.', canonical: '/terms' } },
+  { path: '/terms', page: 'terms_page', load: () => import('../pages/terms_page'), meta: { title: 'Terms of use', description: 'The terms for using Restora, the restaurant software for orders, tables and customers: your account, your data, and what each side agrees to.', canonical: '/terms' } },
   {
     path: '/refunds',
     page: 'refunds_page',

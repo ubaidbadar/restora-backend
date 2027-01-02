@@ -1,3 +1,4 @@
+import PAYMENT_METHODS, { type PaymentMethod } from '../constants/payment_methods';
 import mongoose, { Schema, type Document, type Model } from 'mongoose';
 import tenantPlugin from './plugins/tenant_plugin';
 
@@ -12,7 +13,7 @@ export interface ILastOrder {
     qty: number;
   }[];
   type: 'dine_in' | 'takeaway' | 'delivery';
-  paymentMethod?: 'cash' | 'card' | 'jazzcash' | 'easypaisa' | 'bank';
+  paymentMethod?: PaymentMethod;
   total: number;
   area?: string;
   address?: string;
@@ -53,7 +54,7 @@ const LastOrderSchema = new Schema(
       },
     ],
     type: { type: String, enum: ['dine_in', 'takeaway', 'delivery'], required: true },
-    paymentMethod: { type: String, enum: ['cash', 'card', 'jazzcash', 'easypaisa', 'bank'] },
+    paymentMethod: { type: String, enum: PAYMENT_METHODS },
     total: { type: Number, required: true },
     area: { type: String },
     address: { type: String },

@@ -1,3 +1,5 @@
+import { HOME_COUNTRY, marketOf } from '@shared/market';
+import defaultTax from '../constants/default_tax';
 import mongoose, { Schema, type Model } from 'mongoose';
 import type { PaymentMethod } from '../constants/payment_methods';
 import type { TemplateKey } from '../constants/template_keys';
@@ -35,6 +37,7 @@ const SettingsSchema = new Schema<ISettings>(
       jazzcash: { type: Number, default: 5 },
       easypaisa: { type: Number, default: 5 },
       bank: { type: Number, default: 5 },
+      wallet: { type: Number, default: 0 },
     },
     receipt: {
       ntn: { type: String, trim: true },
@@ -85,14 +88,21 @@ SettingsSchema.plugin(tenantPlugin);
 const Settings: Model<ISettings> =
   mongoose.models.Settings || mongoose.model<ISettings>('Settings', SettingsSchema);
 
+/** The first win-back message of a restaurant outside Pakistan; the owner can change it. */
+const WINBACK_ABROAD = 'Hi {name}, we miss you at {restaurant}! Order this week and get 10% off.';
+
 // Existing restaurants keep their legacy settings until the first write to the restaurant document.
 export function restaurantSettingsSnapshot(saved?: Partial<StoredRestaurantSettings>): StoredRestaurantSettings {
   const defaults = new Settings();
+  const market = marketOf(saved);
   return {
+    country: market.country,
+    timeZone: market.timeZone,
+    pricesIncludeTax: market.taxIncluded,
     onboarded: saved?.onboarded ?? false,
     taxSet: saved?.taxSet ?? false,
-    taxByPaymentMethod: { ...defaults.taxByPaymentMethod!, ...saved?.taxByPaymentMethod },
-    whatsappTemplates: { ...defaults.whatsappTemplates!, ...saved?.whatsappTemplates },
+    taxByPaymentMethod: { ...defaultTax(market.country), ...saved?.taxByPaymentMethod },
+    whatsappTemplates: { ...defaults.whatsappTemplates!, ...(market.country !== HOME_COUNTRY && { winback: WINBACK_ABROAD }), ...saved?.whatsappTemplates },
     receipt: { showVerificationQr: false, ...saved?.receipt },
     kitchen: { layout: saved?.kitchen?.layout ?? 'standard' },
     orderActions: { customPrices: saved?.orderActions?.customPrices === true, removeOrders: saved?.orderActions?.removeOrders === true },

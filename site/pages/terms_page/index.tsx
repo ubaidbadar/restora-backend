@@ -5,10 +5,12 @@ import SITE from '../../constants/site';
 /** The rules for using Restora, in plain words. */
 export default function TermsPage() {
   return (
-    <LegalPage title="Terms of use" updated="21 October 2026">
+    <LegalPage title="Terms of use" updated="2 January 2027">
       <p>By creating an account or using Restora, you agree to these terms. If you use it for a restaurant, you agree on the restaurant&rsquo;s behalf.</p>
       <h2>The service</h2>
-      <p>Restora helps restaurants take orders, manage tables, customers, khata, menus and staff. It is free for now. We keep improving it, and features may change. If paid plans are introduced, we will tell you well in advance and you can choose whether to continue.</p>
+      <p>Restora helps restaurants take orders, manage tables, customers, tabs, menus and staff. It is free for now. We keep improving it, and features may change. If paid plans are introduced, we will tell you well in advance and you can choose whether to continue.</p>
+      <h2>Money and tax</h2>
+      <p>Restora records payments; it does not take them. Your tax rates are the ones you enter. You are responsible for charging the right tax and keeping the records your country asks for.</p>
       <h2>Your account</h2>
       <ul>
         <li>Give correct details and keep your password and POS PINs private.</li>

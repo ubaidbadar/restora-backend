@@ -6,7 +6,7 @@ import { z } from 'zod/mini';
  */
 const offersSchema = z.object({
   name: z.optional(z.pipe(z.string().check(z.trim(), z.maxLength(80)), z.transform((name) => name || undefined))),
-  phone: z.string().check(z.trim(), z.regex(/^[\d\s+()-]{10,20}$/, 'Enter a mobile number like 0300 1234567.')),
+  phone: z.string().check(z.trim(), z.regex(/^[\d\s+()-]{6,20}$/, 'Enter your phone number.')),
   consent: z.literal(true, { error: 'Tick the box to agree.' }),
 });
 

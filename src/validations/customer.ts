@@ -1,10 +1,10 @@
 import { z } from 'zod';
-import normalizePhone from '../utils/normalize_phone';
+import normalizePhone, { phoneHint } from '../utils/normalize_phone';
 
 export const phoneSchema = z
   .string()
   .refine((val) => normalizePhone(val) !== null, {
-    error: 'Enter a mobile number like 0300 1234567',
+    error: phoneHint,
   })
   .transform((val) => normalizePhone(val)!);
 

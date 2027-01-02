@@ -7,8 +7,8 @@ import whatsappLink from '../../utils/whatsapp_link';
 const TOPICS = [
   {
     title: 'Will it suit my restaurant?',
-    text: 'Ask about printing, offline orders, khata or branches before you start.',
-    message: 'Hi Restora, I run ___ in ___. Will Restora work for us?',
+    text: 'Ask about printing, offline orders, tabs or branches before you start.',
+    message: 'Hi Restora, I run ___ in ___ (city, country). Will Restora work for us?',
   },
   {
     title: 'Help setting up',
@@ -72,7 +72,7 @@ export default function ContactPage() {
             <span>Sign in</span>
             <span>{SITE.appUrl.replace('https://', '')}</span>
           </a>
-          <p className="mt-3 text-ink-3">Made in Pakistan</p>
+          <p className="mt-3 text-ink-3">For restaurants everywhere</p>
         </div>
       </section>
 

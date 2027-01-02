@@ -7,7 +7,7 @@ import whatsappLink from '../../utils/whatsapp_link';
 const FIELDS = [
   { name: 'name', label: 'Your name', autoComplete: 'name', required: true },
   { name: 'restaurant', label: 'Restaurant', autoComplete: 'organization', required: true },
-  { name: 'city', label: 'City', autoComplete: 'address-level2', required: true },
+  { name: 'city', label: 'City and country', autoComplete: 'address-level2', required: true },
   { name: 'branches', label: 'How many branches', autoComplete: 'off', required: false, inputMode: 'numeric' },
 ] as const;
 

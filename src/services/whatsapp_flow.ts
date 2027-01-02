@@ -13,6 +13,9 @@ import { priceItems } from '../controllers/order';
 import calcTotals from '../utils/calc_totals';
 import runInTransaction from '../utils/transaction';
 import dayKey from '../utils/day_key';
+import money from '../utils/money';
+import { customerPhone } from '../utils/whatsapp_phone';
+import { getMarket } from '../middlewares/tenant_context';
 import onSale from '../utils/on_sale';
 import { paginateWhatsApp, safeWhatsAppText } from '../utils/whatsapp_menu';
 import { validateWhatsAppLLM } from '../utils/whatsapp_match';
@@ -99,7 +102,7 @@ async function showItems(connection: IWhatsAppConnection, phone: string, categor
   if (!category) return showCategories(connection, phone, 0);
   const { rows, next } = paginateWhatsApp(live.items.filter((it) => it.categoryId === categoryId), page);
   await choose(connection, phone, 'Dishes in ' + category.name, 'Choose dish',
-    [...rows.map((it) => ({ id: 'dish:' + it.id, title: it.name, description: 'From Rs ' + Math.min(...it.sizes.map((s) => s.price)) })),
+    [...rows.map((it) => ({ id: 'dish:' + it.id, title: it.name, description: 'From ' + money(Math.min(...it.sizes.map((s) => s.price))) })),
       ...(next === null ? [] : [{ id: 'dishes:' + categoryId + ':' + next, title: 'More dishes' }])]);
 }
 async function showSizes(connection: IWhatsAppConnection, phone: string, itemId: string) {
@@ -124,7 +127,7 @@ async function showSizes(connection: IWhatsAppConnection, phone: string, itemId:
     return showQuantities(connection, phone, item.name);
   }
   await choose(connection, phone, 'Choose size for ' + item.name, 'Sizes',
-    [...item.sizes.slice(0, 9).map((size) => ({ id: 'size:' + item.id + ':' + size.id, title: size.name || 'Regular', description: 'Rs ' + size.price })),
+    [...item.sizes.slice(0, 9).map((size) => ({ id: 'size:' + item.id + ':' + size.id, title: size.name || 'Regular', description: money(size.price) })),
       ...(item.sizes.length > 9 ? [{ id: 'sizes:' + item.id + ':1', title: 'More sizes' }] : [])]);
 }
 async function showSizePage(connection: IWhatsAppConnection, phone: string, itemId: string, page: number) {
@@ -132,7 +135,7 @@ async function showSizePage(connection: IWhatsAppConnection, phone: string, item
   if (!item) return say(connection, phone, 'Dish is unavailable. Send MENU.');
   const { rows, next } = paginateWhatsApp(item.sizes, page);
   await choose(connection, phone, 'Choose size for ' + item.name, 'Sizes',
-    [...rows.map((size) => ({ id: 'size:' + itemId + ':' + size.id, title: size.name || 'Regular', description: 'Rs ' + size.price })),
+    [...rows.map((size) => ({ id: 'size:' + itemId + ':' + size.id, title: size.name || 'Regular', description: money(size.price) })),
       ...(next === null ? [] : [{ id: 'sizes:' + itemId + ':' + next, title: 'More sizes' }])]);
 }
 async function showQuantities(connection: IWhatsAppConnection, phone: string, dish: string) {
@@ -144,7 +147,7 @@ async function pricedCart(connection: IWhatsAppConnection, phone: string) {
   if (!cart?.items?.length) return { error: 'Your cart is empty. Send MENU to start.' } as const;
   const priced = await priceItems(cart.items.map((it) => ({ itemId: it.itemId, sizeId: it.sizeId, qty: it.qty, addonIds: [] })), connection.branchId);
   if (typeof priced === 'string') return { error: priced + '. Send MENU to update your cart.' } as const;
-  return { priced, total: calcTotals(priced, 0, 0, 0).total, cart } as const;
+  return { priced, total: calcTotals(priced, 0, 0, false).total, cart } as const;
 }
 /** Bind a Confirm tap to the exact quoted cart, not whichever cart is current later. */
 export function quoteActionId(fingerprint: string, cartIdentity: string): string {
@@ -153,8 +156,8 @@ export function quoteActionId(fingerprint: string, cartIdentity: string): string
 async function summary(connection: IWhatsAppConnection, phone: string) {
   const result = await pricedCart(connection, phone);
   if (result.priced === undefined) return say(connection, phone, result.error);
-  const lines = result.priced.map((item) => item.qty + ' x ' + item.name + (item.sizeName ? ' (' + item.sizeName + ')' : '') + ': Rs ' + item.qty * item.price);
-  const body = ['Your order:', ...lines, 'Total: Rs ' + result.total, 'Confirm to place the order, or Cancel to discard.'].join('\n');
+  const lines = result.priced.map((item) => item.qty + ' x ' + item.name + (item.sizeName ? ' (' + item.sizeName + ')' : '') + ': ' + money(item.qty * item.price));
+  const body = ['Your order:', ...lines, 'Total: ' + money(result.total), 'Confirm to place the order, or Cancel to discard.'].join('\n');
   // WhatsApp buttons allow only 1024 body characters. Never hide priced lines or the total.
   // Do not authorize Confirm until the customer actually receives the priced summary.
   if (body.length > 1024) {
@@ -162,7 +165,7 @@ async function summary(connection: IWhatsAppConnection, phone: string) {
     if (!summaryId) return;
   }
   const sentId = await send(connection, phone, { type: 'interactive', interactive: {
-    type: 'button', body: { text: body.length > 1024 ? 'Total: Rs ' + result.total + '. Confirm or cancel this order.' : body },
+    type: 'button', body: { text: body.length > 1024 ? 'Total: ' + money(result.total) + '. Confirm or cancel this order.' : body },
     action: { buttons: [
       { type: 'reply', reply: { id: quoteActionId(JSON.stringify([result.priced, result.total]), String(result.cart._id) + ':' + (result.cart.generation || 0)), title: 'Confirm' } },
       { type: 'reply', reply: { id: 'cancel', title: 'Cancel' } },
@@ -233,7 +236,7 @@ async function confirm(connection: IWhatsAppConnection, phone: string, confirmMe
   if (typeof pricedBeforeClaim === 'string') {
     return say(connection, phone, pricedBeforeClaim + '. Your order was NOT placed. Send MENU to update your cart.');
   }
-  const approvedFingerprint = JSON.stringify([pricedBeforeClaim, calcTotals(pricedBeforeClaim, 0, 0, 0).total]);
+  const approvedFingerprint = JSON.stringify([pricedBeforeClaim, calcTotals(pricedBeforeClaim, 0, 0, false).total]);
   if (cart.quoteFingerprint !== approvedFingerprint) {
     await WhatsAppCart.updateOne({ ...filter, state: 'active', _id: cart._id }, { $unset: { quoteFingerprint: '' } });
     await say(connection, phone, 'Menu prices changed. Please review the new summary and tap Confirm again.');
@@ -257,13 +260,14 @@ async function confirm(connection: IWhatsAppConnection, phone: string, confirmMe
       const priced = await priceItems(claimed.items.map((it) =>
         ({ itemId: it.itemId, sizeId: it.sizeId, qty: it.qty, addonIds: [] })), connection.branchId);
       if (typeof priced === 'string') throw new Error(priced);
-      const totals = calcTotals(priced, 0, 0, 0);
+      const totals = calcTotals(priced, 0, 0, false);
       if (JSON.stringify([priced, totals.total]) !== cart.quoteFingerprint) {
         throw new Error('The menu prices changed; review your cart and confirm the new total');
       }
       if (JSON.stringify([priced, totals.total]) !== approvedFingerprint)
         throw new Error('Menu price or availability changed. Review CART and confirm the new amount.');
-      const normalizedPhone = '+92' + phone.slice(1);
+      const normalizedPhone = customerPhone(phone);
+      if (!normalizedPhone) throw new Error('This phone number cannot be used');
       const customer = await Customer.findOneAndUpdate(
         { phone: normalizedPhone },
         { $setOnInsert: { name: 'WhatsApp Guest', phone: normalizedPhone, source: 'whatsapp' } },
@@ -280,7 +284,7 @@ async function confirm(connection: IWhatsAppConnection, phone: string, confirmMe
             { $inc: { seq: 1 } }, { upsert: true, returnDocument: 'after', session });
           const [saved] = await Order.create([{
             dailyToken: counter?.seq || 1, branchId: connection.branchId, type: 'takeaway', status: 'pending',
-            items: priced, subtotal: totals.subtotal, discount: 0, taxRate: 0, tax: 0, deliveryFee: 0,
+            items: priced, subtotal: totals.subtotal, discount: 0, taxRate: 0, tax: 0, taxIncluded: getMarket().taxIncluded, deliveryFee: 0,
             total: totals.total, paymentStatus: 'unpaid', dayKey: today, clientId,
             whatsappPhone: phone, whatsappPhoneNumberId: connection.phoneNumberId,
             customerId: String(customer._id),

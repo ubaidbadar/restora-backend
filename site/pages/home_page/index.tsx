@@ -4,7 +4,7 @@ import ClosingCta from '../../components/closing_cta';
 import FeatureBento from './feature_bento';
 import FaqList from '../../components/faq_list';
 import JsonLd from '../../components/json_ld';
-import KhataCompare from './khata_compare';
+import TabCompare from './tab_compare';
 import PriceSlip from '../../components/price_slip';
 import PrintAppArt from '../../components/print_app_art';
 import HeroStage from './hero_stage';
@@ -15,16 +15,16 @@ import SITE from '../../constants/site';
 import appLink from '../../utils/app_link';
 import whatsappLink from '../../utils/whatsapp_link';
 
-const FOR_HERE = [
-  { title: 'Load-shedding and slow data', text: 'Orders are saved when the connection drops, the kitchen slip still prints, and it all sends when the internet is back.' },
-  { title: 'Khata customers', text: 'Bills on khata, part payments, and a statement on WhatsApp.' },
-  { title: 'JazzCash, Easypaisa, cash and card', text: 'Every way your customers pay, with tax set per payment method.' },
+const ANYWHERE = [
+  { title: 'The internet will drop', text: 'Waiters\' phones send orders to the counter PC over your own Wi-Fi. The kitchen slip still prints, and everything syncs later.' },
+  { title: 'Your currency, tax and time zone', text: 'Prices, receipts and daily reports follow the country your restaurant is in.' },
+  { title: 'However your guests pay', text: 'Record cash, card, wallet or bank transfer, split the bill, or keep a tab for regulars.' },
   { title: 'Phones you already own', text: 'Android, iPhone, tablet or laptop. No till to buy, and one small free app if you want slips to print by themselves.' },
   { title: 'Waiters, not IT staff', text: 'Tables, orders and calls on their own phone, with only what their role needs.' },
   { title: 'Families, regulars and big tables', text: 'Bookings for the evening, and the regulars who haven\'t been back, on WhatsApp.' },
 ];
 
-/** restora.live: the hero, how an order goes through Restora, everything else, khata, the real app, the price, questions. */
+/** restora.live: the hero, how an order goes through Restora, everything else, tabs, the real app, the price, questions. */
 export default function HomePage() {
   return (
     <>
@@ -32,9 +32,9 @@ export default function HomePage() {
         data={{
           '@context': 'https://schema.org',
           '@graph': [
-            { '@type': 'WebSite', '@id': `${SITE.url}/#website`, name: SITE.name, url: SITE.url, inLanguage: 'en-PK', publisher: { '@id': `${SITE.url}/#organization` } },
-            { '@type': 'Organization', '@id': `${SITE.url}/#organization`, name: SITE.name, url: SITE.url, logo: `${SITE.url}/apple-icon.png`, email: SITE.email, contactPoint: { '@type': 'ContactPoint', telephone: `+${SITE.whatsapp}`, contactType: 'customer support', areaServed: 'PK', availableLanguage: ['en', 'ur'] } },
-            { '@type': 'SoftwareApplication', name: SITE.name, url: SITE.url, applicationCategory: 'BusinessApplication', operatingSystem: 'Web, Windows, Android, iOS', description: SITE.description, publisher: { '@id': `${SITE.url}/#organization` }, offers: { '@type': 'Offer', price: '0', priceCurrency: 'PKR', url: `${SITE.url}/pricing` } },
+            { '@type': 'WebSite', '@id': `${SITE.url}/#website`, name: SITE.name, url: SITE.url, inLanguage: 'en', publisher: { '@id': `${SITE.url}/#organization` } },
+            { '@type': 'Organization', '@id': `${SITE.url}/#organization`, name: SITE.name, url: SITE.url, logo: `${SITE.url}/apple-icon.png`, email: SITE.email, contactPoint: { '@type': 'ContactPoint', telephone: `+${SITE.whatsapp}`, contactType: 'customer support', availableLanguage: ['en'] } },
+            { '@type': 'SoftwareApplication', name: SITE.name, url: SITE.url, applicationCategory: 'BusinessApplication', operatingSystem: 'Web, Windows, Android, iOS', description: SITE.description, publisher: { '@id': `${SITE.url}/#organization` }, offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD', url: `${SITE.url}/pricing` } },
             { '@type': 'FAQPage', mainEntity: FAQS.map((faq) => ({ '@type': 'Question', name: faq.q, acceptedAnswer: { '@type': 'Answer', text: faq.a } })) },
           ],
         }}
@@ -45,11 +45,11 @@ export default function HomePage() {
         <div>
           <a href="#print" className="inline-flex items-center gap-2 rounded-full bg-paper py-1.5 ps-1.5 pe-4 text-sm font-semibold text-ink shadow-slip hover:text-indigo">
             <span className="rounded-full bg-haldi px-2.5 py-0.5 text-ink">New</span>
-            Kitchen slips now print by themselves
+            Orders reach the kitchen without internet
           </a>
           <h1 className="display mt-7 text-[clamp(3.25rem,8.5vw,7rem)] text-ink">Run your restaurant from your phone.</h1>
           <p className="mt-7 max-w-xl text-xl text-ink-2">
-            Guests order from their table, the orders board updates live on every phone, and the day adds itself up. Khata, bookings and WhatsApp too. It keeps working when the internet doesn&apos;t, and it is free.
+            Guests order from their table, the orders board updates live on every phone, and the day adds itself up. Bookings, customer tabs and every branch too. When the internet drops, orders still reach the kitchen over your own Wi-Fi.
           </p>
           <div className="mt-9 flex flex-col gap-3 sm:flex-row">
             <Button as="a" href={appLink('/signup', 'home-hero')} size="lg">
@@ -108,15 +108,15 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Khata */}
+      {/* Tabs */}
       <section className="mx-auto grid max-w-[76rem] items-center gap-14 px-5 py-24 sm:px-8 lg:grid-cols-[0.8fr_1.2fr] lg:py-32">
         <div>
-          <h2 className="display text-[clamp(2.6rem,6vw,4.75rem)]">Close the khata register.</h2>
+          <h2 className="display text-[clamp(2.6rem,6vw,4.75rem)]">Close the notebook.</h2>
           <p className="mt-6 max-w-md text-lg text-ink-2">
-            Put a bill on a customer&apos;s khata in one tap. Take part payments in cash or JazzCash. When they ask how much, send their statement on WhatsApp instead of turning pages.
+            Regulars who pay later get a tab in one tap. Take part payments any way they like. When they ask how much, send their statement instead of turning pages.
           </p>
         </div>
-        <KhataCompare />
+        <TabCompare />
       </section>
 
       {/* The real app */}
@@ -124,7 +124,7 @@ export default function HomePage() {
         <div className="mx-auto max-w-[76rem] px-5 pt-24 pb-32 sm:px-8 lg:pt-32 lg:pb-40">
           <div className="grid gap-6 lg:grid-cols-[1fr_1fr] lg:items-end">
             <h2 className="display text-[clamp(2.6rem,6vw,4.75rem)]">This is the app, not a drawing of it.</h2>
-            <p className="max-w-md text-lg text-ink-2 lg:justify-self-end">The owner&apos;s screen at Lahori Karahi House: today&apos;s sales, cash against digital, and the regulars who have not been back in a month.</p>
+            <p className="max-w-md text-lg text-ink-2 lg:justify-self-end">The owner&apos;s screen at Olive &amp; Ember: today&apos;s sales, cash against digital, and the regulars who have not been back in a month.</p>
           </div>
           <div className="mt-14 lg:mx-10">
             <ProductShots />
@@ -132,11 +132,11 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Made for here */}
+      {/* Made for anywhere */}
       <section className="mx-auto max-w-[76rem] px-5 py-24 sm:px-8 lg:py-32">
-        <h2 className="display max-w-3xl text-[clamp(2.6rem,6vw,4.75rem)]">Made for how restaurants here really work.</h2>
+        <h2 className="display max-w-3xl text-[clamp(2.6rem,6vw,4.75rem)]">Made for how restaurants really work, anywhere.</h2>
         <dl className="mt-14 grid gap-x-12 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
-          {FOR_HERE.map((item) => (
+          {ANYWHERE.map((item) => (
             <div key={item.title} className="border-t-[3px] border-ink pt-5">
               <dt className="text-xl font-semibold tracking-tight">{item.title}</dt>
               <dd className="mt-2 text-ink-2">{item.text}</dd>

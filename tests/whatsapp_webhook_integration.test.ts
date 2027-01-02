@@ -284,7 +284,7 @@ describe('WhatsApp signed webhook and order integration (mock Graph and LLM)', (
       expect(invoice?.status).toBe('sent');
     });
     expect(sent.some((payload) => payload.type === 'document')).toBe(true);
-    expect(sent.some((payload) => JSON.stringify(payload).includes('Rs 2800'))).toBe(true);
+    expect(sent.some((payload) => JSON.stringify(payload).includes('Rs 2,800'))).toBe(true);
   });
   it('records Meta read receipts and ignores late delivered/sent downgrades', async () => {
     const outbound = await runWithTenant(restaurantId, () =>

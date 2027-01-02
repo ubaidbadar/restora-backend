@@ -14,9 +14,11 @@ import { priceItems } from './order';
 import calcTotals from '../utils/calc_totals';
 import onSale from '../utils/on_sale';
 import dayKey from '../utils/day_key';
+import marketSettings from '../utils/market_settings';
+import normalizePhone, { phoneHint } from '../utils/normalize_phone';
 import httpError from '../utils/http_error';
 import runInTransaction from '../utils/transaction';
-import { runWithTenant, runWithoutTenant } from '../middlewares/tenant_context';
+import { getMarket, runWithTenant, runWithoutTenant } from '../middlewares/tenant_context';
 import onOrderEvent from '../services/order_events';
 import notifyStaff from '../services/push';
 import type TableOrder from '../../site/types/table_order';
@@ -83,110 +85,107 @@ export async function findPublicMenu(code: string | undefined) {
 
   const { restaurantId, branchId } = table;
 
-  const [restaurant, branch, categories, addonGroups, items, orders] = await runWithTenant(
-    restaurantId,
-    async () => {
-      const r = await runWithoutTenant(() => Restaurant.findById(restaurantId));
-      const b = await Branch.findById(branchId);
-      if (!r || !b || b.isActive === false) return [null, null, [], [], [], []] as const;
-      const cats = await MenuCategory.find({}).sort({ sortOrder: 1, createdAt: 1, _id: 1 });
-      const groups = await AddonGroup.find({}).sort({ createdAt: 1 });
-      const rawItems = sortMenuItems(await MenuItem.find({}), cats);
-      const today = dayKey();
-      const tableId = String(table._id);
-      const activeOrders = await Order.find({
-        branchId,
-        tableId,
-        dayKey: today,
-        status: { $ne: 'cancelled' },
-        $or: [{ status: { $ne: 'completed' } }, { paymentStatus: { $ne: 'paid' } }],
-      }).sort({ createdAt: 1 });
+  const restaurant = await runWithoutTenant(() => Restaurant.findById(restaurantId));
+  if (!restaurant) return 'closed';
 
-      return [r, b, cats, groups, rawItems, activeOrders];
+  // The whole answer is made on the restaurant's clock: today's orders, and which deals are on sale now.
+  return runWithTenant(restaurantId, async () => {
+    const market = getMarket();
+    const branch = await Branch.findById(branchId);
+    if (!branch || branch.isActive === false) return 'closed' as const;
+    const categories = await MenuCategory.find({}).sort({ sortOrder: 1, createdAt: 1, _id: 1 });
+    const addonGroups = await AddonGroup.find({}).sort({ createdAt: 1 });
+    const items = sortMenuItems(await MenuItem.find({}), categories);
+    const orders = await Order.find({
+      branchId,
+      tableId: String(table._id),
+      dayKey: dayKey(),
+      status: { $ne: 'cancelled' },
+      $or: [{ status: { $ne: 'completed' } }, { paymentStatus: { $ne: 'paid' } }],
+    }).sort({ createdAt: 1 });
+
+    const publicItems = items.filter((item) => !item.hidden && item.includes.every((part) => {
+      const dish = items.find((candidate) => String(candidate._id) === part.itemId);
+      return Boolean(dish && !dish.hidden);
+    }));
+
+    // A component stays in the guest menu if it has a size of its own; hide it only when every size is already
+    // bundled in a deal that guests can order now. E.g. keep the full karahi when a deal contains only half.
+    const bundledSizes = new Set<string>();
+    for (const deal of publicItems) {
+      if (!deal.includes.length || !onSale(deal) || deal.soldOutBranchIds.includes(branchId)) continue;
+      const parts = deal.includes.flatMap((part) => {
+        const dish = publicItems.find((item) => String(item._id) === part.itemId);
+        const size = part.sizeId
+          ? dish?.sizes.find((candidate) => String(candidate._id) === part.sizeId)
+          : dish?.sizes[0];
+        return dish && !dish.soldOutBranchIds.includes(branchId) && size ? [{ dish, size }] : [];
+      });
+      if (parts.length !== deal.includes.length) continue;
+      for (const { dish, size } of parts) bundledSizes.add(`${String(dish._id)}:${String(size._id)}`);
     }
-  );
+    const visibleItems = publicItems.filter((item) =>
+      item.includes.length > 0 || !item.sizes.length || !item.sizes.every((size) => bundledSizes.has(`${String(item._id)}:${String(size._id)}`))
+    );
 
-  if (!restaurant || !branch) return 'closed';
-
-  const publicItems = items.filter((item) => !item.hidden && item.includes.every((part) => {
-    const dish = items.find((candidate) => String(candidate._id) === part.itemId);
-    return Boolean(dish && !dish.hidden);
-  }));
-
-  // A component stays in the guest menu if it has a size of its own; hide it only when every size is already
-  // bundled in a deal that guests can order now. E.g. keep the full karahi when a deal contains only half.
-  const bundledSizes = new Set<string>();
-  for (const deal of publicItems) {
-    if (!deal.includes.length || !onSale(deal) || deal.soldOutBranchIds.includes(branchId)) continue;
-    const parts = deal.includes.flatMap((part) => {
-      const dish = publicItems.find((item) => String(item._id) === part.itemId);
-      const size = part.sizeId
-        ? dish?.sizes.find((candidate) => String(candidate._id) === part.sizeId)
-        : dish?.sizes[0];
-      return dish && !dish.soldOutBranchIds.includes(branchId) && size ? [{ dish, size }] : [];
-    });
-    if (parts.length !== deal.includes.length) continue;
-    for (const { dish, size } of parts) bundledSizes.add(`${String(dish._id)}:${String(size._id)}`);
-  }
-  const visibleItems = publicItems.filter((item) =>
-    item.includes.length > 0 || !item.sizes.length || !item.sizes.every((size) => bundledSizes.has(`${String(item._id)}:${String(size._id)}`))
-  );
-
-  return {
-    restaurant: {
-      name: restaurant.name || 'Restaurant',
-      logo: restaurant.logo,
-    },
-    branch: {
-      name: branch.name || 'Main Branch',
-    },
-    table: {
-      name: table.name,
-    },
-    orders: orders.map(toPublicTableOrder),
-    categories: categories.map((cat) => ({
-      _id: String(cat._id),
-      name: cat.name,
-    })),
-    addonGroups: addonGroups.map((g) => ({
-      _id: String(g._id),
-      name: g.name,
-      min: g.min,
-      max: g.max,
-      // The ids are what a guest's order sends back.
-      options: g.options.map((o) => ({
-        _id: String(o._id),
-        name: o.name,
-        price: o.price,
+    return {
+      restaurant: {
+        name: restaurant.name || 'Restaurant',
+        logo: restaurant.logo,
+      },
+      /** What the page needs to show its amounts and ask for a phone number the local way. */
+      market: { country: market.country, currency: market.currency, decimals: market.decimals, sign: market.sign, samplePhone: market.samplePhone, hour12: market.hour12, taxIncluded: market.taxIncluded },
+      branch: {
+        name: branch.name || 'Main Branch',
+      },
+      table: {
+        name: table.name,
+      },
+      orders: orders.map(toPublicTableOrder),
+      categories: categories.map((cat) => ({
+        _id: String(cat._id),
+        name: cat.name,
       })),
-    })),
-    items: visibleItems.map((it) => {
-        const parts = it.includes.map((part) => ({ part, dish: items.find((dish) => String(dish._id) === part.itemId) }));
-        return {
-          _id: String(it._id),
-          categoryId: it.categoryId,
-          name: it.name,
-          description: it.description || undefined,
-          photo: it.photo || undefined,
-          photoSizes: it.photoSizes,
-          sizes: it.sizes.map((s) => ({
-            _id: String(s._id),
-            name: s.name,
-            price: s.price,
-          })),
-          addonGroupIds: it.addonGroupIds,
-          // A deal: what is in it, by name. Hidden or sold-out component dishes make the deal unavailable.
-          includes: parts.length
-            ? parts.map(({ part, dish }) => ({ name: dish?.name ?? '', sizeName: dish?.sizes.find((s) => String(s._id) === part.sizeId)?.name || undefined, qty: part.qty }))
-            : undefined,
-          days: it.days.length ? it.days : undefined,
-          from: it.from || undefined,
-          to: it.to || undefined,
-          onSale: onSale(it),
-          soldOut: it.soldOutBranchIds.includes(branchId) || parts.some(({ dish }) => !dish || dish.soldOutBranchIds.includes(branchId)),
-        };
-      }),
-  };
+      addonGroups: addonGroups.map((g) => ({
+        _id: String(g._id),
+        name: g.name,
+        min: g.min,
+        max: g.max,
+        // The ids are what a guest's order sends back.
+        options: g.options.map((o) => ({
+          _id: String(o._id),
+          name: o.name,
+          price: o.price,
+        })),
+      })),
+      items: visibleItems.map((it) => {
+          const parts = it.includes.map((part) => ({ part, dish: items.find((dish) => String(dish._id) === part.itemId) }));
+          return {
+            _id: String(it._id),
+            categoryId: it.categoryId,
+            name: it.name,
+            description: it.description || undefined,
+            photo: it.photo || undefined,
+            photoSizes: it.photoSizes,
+            sizes: it.sizes.map((s) => ({
+              _id: String(s._id),
+              name: s.name,
+              price: s.price,
+            })),
+            addonGroupIds: it.addonGroupIds,
+            // A deal: what is in it, by name. Hidden or sold-out component dishes make the deal unavailable.
+            includes: parts.length
+              ? parts.map(({ part, dish }) => ({ name: dish?.name ?? '', sizeName: dish?.sizes.find((s) => String(s._id) === part.sizeId)?.name || undefined, qty: part.qty }))
+              : undefined,
+            days: it.days.length ? it.days : undefined,
+            from: it.from || undefined,
+            to: it.to || undefined,
+            onSale: onSale(it),
+            soldOut: it.soldOutBranchIds.includes(branchId) || parts.some(({ dish }) => !dish || dish.soldOutBranchIds.includes(branchId)),
+          };
+        }),
+    };
+  }, restaurant.settings ?? {});
 }
 
 // `restaurant/table-key` (restora.live/t/ubaids-tandoor-house/t1-7k2m9q), or an older table's random code.
@@ -252,11 +251,11 @@ export async function placeGuestOrder(c: Context) {
 
   const { items, clientId } = c.get('validatedJson') as { items: Parameters<typeof priceItems>[0]; clientId?: string };
   const tableId = String(table._id);
-  const today = dayKey();
   const restaurantId = table.restaurantId;
   const branchId = table.branchId;
 
   const { order, created } = await runWithTenant(restaurantId, async () => {
+    const today = dayKey();
     if (clientId) {
       const sent = await Order.findOne({ branchId, tableId, dayKey: today, clientId });
       if (sent?.removedAt) throw httpError(410, 'This order was removed by the restaurant');
@@ -268,7 +267,7 @@ export async function placeGuestOrder(c: Context) {
 
     const priced = await priceItems(items, branchId);
     if (typeof priced === 'string') throw httpError(400, priced);
-    const totals = calcTotals(priced, 0, 0, 0);
+    const totals = calcTotals(priced, 0, 0, false);
 
     const saved = await runInTransaction(async (session) => {
       const counter = await DailyCounter.findOneAndUpdate(
@@ -288,6 +287,7 @@ export async function placeGuestOrder(c: Context) {
             discount: 0,
             taxRate: 0,
             tax: 0,
+            taxIncluded: getMarket().taxIncluded,
             deliveryFee: 0,
             total: totals.total,
             paymentStatus: 'unpaid',
@@ -303,7 +303,7 @@ export async function placeGuestOrder(c: Context) {
       return saved!;
     });
     return { order: saved, created: true };
-  });
+  }, await marketSettings(restaurantId));
 
   if (created) {
     const body = order.items.map((item) => `${item.qty}× ${item.name}`).join(', ');
@@ -322,10 +322,13 @@ export async function optIn(c: Context) {
     return c.json({ message: 'Table not found' }, 404);
   }
 
-  const { name, phone } = c.get('validatedJson') as { name?: string; phone: string };
+  const { name, phone: typed } = c.get('validatedJson') as { name?: string; phone: string };
   const whatsappOptIn = { at: new Date().toISOString(), source: 'qr' };
 
   await runWithTenant(table.restaurantId, async () => {
+    // Read here, not with the rest of the form: only now is the restaurant's country known.
+    const phone = normalizePhone(typed);
+    if (!phone) throw httpError(400, phoneHint());
     const existing = await Customer.findOne({ phone });
     if (existing) {
       existing.whatsappOptIn = whatsappOptIn;
@@ -334,7 +337,7 @@ export async function optIn(c: Context) {
       return;
     }
     await Customer.create({ name: name || 'Guest', phone, source: 'qr', whatsappOptIn });
-  });
+  }, await marketSettings(table.restaurantId!));
 
   return c.json({ success: true });
 }
@@ -369,7 +372,7 @@ export async function getTableOrders(c: Context) {
       $or: [{ status: { $ne: 'completed' } }, { paymentStatus: { $ne: 'paid' } }],
     }).sort({ createdAt: 1 });
     return activeOrders.map(toPublicTableOrder);
-  });
+  }, await marketSettings(restaurantId));
 
   return c.json(orders);
 }

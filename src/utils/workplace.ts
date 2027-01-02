@@ -1,5 +1,7 @@
 import type { Context } from 'hono';
 import auth from '../config/auth';
+import { marketOf } from '@shared/market';
+import defaultTax from '../constants/default_tax';
 import PERMISSION_CATALOG from '@shared/permission_catalog';
 import type Permission from '@shared/permission';
 import type Me from '@shared/me';
@@ -192,7 +194,6 @@ export async function sessionWorkplace(userId: string, session: { token: string;
 }
 
 const DEFAULT_SETTINGS = {
-  taxByPaymentMethod: { cash: 16, card: 5, jazzcash: 5, easypaisa: 5, bank: 5 },
   whatsappTemplates: { winback: '', reservation: '' },
   kitchen: { layout: 'standard' as const },
 };
@@ -203,6 +204,7 @@ export function toMe({ user, via, device, workplace, restaurants }: { user: Omit
   const branch = workplace?.branch;
   const saved = workplace?.settings;
   const receipt = saved?.receipt;
+  const market = marketOf(saved);
   // The banner's calls: this branch's, for those who see the tables.
   const calls = workplace?.permissions.includes('tables:view')
     ? workplace.calls?.filter((call) => call.branchId === branch?._id).map(({ _id, tableId, tableName, type, createdAt }) => ({ _id, tableId, tableName, type, createdAt: new Date(createdAt).toISOString() }))
@@ -226,9 +228,12 @@ export function toMe({ user, via, device, workplace, restaurants }: { user: Omit
             // A terminal works only in its own branch.
             branches: (device ? (branch ? [branch] : []) : workplace.branches).map((b) => ({ _id: b._id, name: b.name })),
             settings: {
+              country: market.country,
+              timeZone: market.timeZone,
+              pricesIncludeTax: market.taxIncluded,
               onboarded: Boolean(saved?.onboarded),
               taxSet: Boolean(saved?.taxSet),
-              taxByPaymentMethod: { ...DEFAULT_SETTINGS.taxByPaymentMethod, ...saved?.taxByPaymentMethod },
+              taxByPaymentMethod: { ...defaultTax(market.country), ...saved?.taxByPaymentMethod },
               whatsappTemplates: { ...DEFAULT_SETTINGS.whatsappTemplates, ...saved?.whatsappTemplates },
               receipt: { ntn: receipt?.ntn || undefined, strn: receipt?.strn || undefined, footer: receipt?.footer || undefined, showVerificationQr: receipt?.showVerificationQr === true },
               kitchen: { layout: saved?.kitchen?.layout ?? DEFAULT_SETTINGS.kitchen.layout },

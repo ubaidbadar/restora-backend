@@ -1,4 +1,6 @@
 import type { Context } from 'hono';
+import { addDays, zonedToIso } from '@shared/clock';
+import { getMarket } from '../middlewares/tenant_context';
 import Reservation from '../models/reservation';
 import Customer from '../models/customer';
 import Table from '../models/table';
@@ -22,10 +24,9 @@ export async function listReservations(c: Context) {
   if (branchId) filter.branchId = branchId;
   if (date) {
     if (!DAY.test(date)) return c.json({ message: 'Use a date like 2026-01-31' }, 400);
-    // Bookings are stored in UTC; a Pakistan calendar day runs from 19:00 UTC the day before.
-    const start = new Date(`${date}T00:00:00.000+05:00`);
-    const end = new Date(start.getTime() + 86_400_000);
-    filter.dateTime = { $gte: start.toISOString(), $lt: end.toISOString() };
+    // Bookings are stored in UTC; the day is the restaurant's, so in Pakistan it runs from 19:00 UTC the day before.
+    const { timeZone } = getMarket();
+    filter.dateTime = { $gte: zonedToIso(timeZone, date), $lt: zonedToIso(timeZone, addDays(date, 1)) };
   }
 
   const reservations = await Reservation.find(filter).sort({ dateTime: 1 }).limit(1000);

@@ -6,6 +6,9 @@ import KhataEntry from '../models/khata_entry';
 import Order from '../models/order';
 import Reservation from '../models/reservation';
 import logAudit, { auditActor } from '../utils/audit';
+import { tidySum } from '@shared/money';
+import { phoneDigits } from '@shared/phone';
+import { getMarket } from '../middlewares/tenant_context';
 import normalizePhone from '../utils/normalize_phone';
 import runInTransaction from '../utils/transaction';
 import escapeRegex from '../utils/escape_regex';
@@ -43,8 +46,8 @@ export async function listCustomers(c: Context) {
 
   if (query) {
     const normalized = normalizePhone(query);
-    // Part of a number ("0300 12", "+92 300"): numbers are saved as +923…, so search by the digits after the prefix.
-    const digits = /^[\d\s+\-().]+$/.test(query) ? query.replace(/\D/g, '').replace(/^(?:0092|92|0)(?=3)/, '') : '';
+    // Part of a number ("0300 12", "+92 300"): numbers are saved with their country, so search by the digits after the prefix.
+    const digits = /^[\d\s+\-().]+$/.test(query) ? phoneDigits(query, getMarket()) : '';
     const pattern = new RegExp(escapeRegex(query), 'i');
     conditions.push(
       normalized
@@ -258,8 +261,8 @@ export async function mergeCustomer(c: Context) {
       KhataEntry.updateMany({ customerId: String(other._id) }, move, { session }),
     ]);
     keep.orderCount = (keep.orderCount ?? 0) + (other.orderCount ?? 0);
-    keep.totalSpent = (keep.totalSpent ?? 0) + (other.totalSpent ?? 0);
-    keep.khataBalance = (keep.khataBalance ?? 0) + (other.khataBalance ?? 0);
+    keep.totalSpent = tidySum((keep.totalSpent ?? 0) + (other.totalSpent ?? 0));
+    keep.khataBalance = tidySum((keep.khataBalance ?? 0) + (other.khataBalance ?? 0));
     if (other.lastOrderAt && (!keep.lastOrderAt || other.lastOrderAt > keep.lastOrderAt)) keep.lastOrderAt = other.lastOrderAt;
     if (!keep.altPhone) keep.altPhone = other.phone;
     keep.tags = [...new Set([...(keep.tags ?? []), ...(other.tags ?? [])])];

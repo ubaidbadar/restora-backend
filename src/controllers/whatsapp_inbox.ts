@@ -5,7 +5,7 @@ import WhatsAppRead from '../models/whatsapp_read';
 import Customer from '../models/customer';
 import Order from '../models/order';
 import WhatsAppInvoiceDelivery from '../models/whatsapp_invoice_delivery';
-import { whatsappPhone, graphPhone } from '../utils/whatsapp_phone';
+import { whatsappPhone, graphPhone, customerPhone } from '../utils/whatsapp_phone';
 import { isWhatsAppWindowOpen } from '../utils/whatsapp_window';
 import { sendWhatsApp, WhatsAppSendError } from '../services/whatsapp_graph';
 import isPlatformWhatsAppNumber, { platformWhatsAppNumberIds } from '../utils/is_platform_whatsapp_number';
@@ -66,7 +66,7 @@ export async function listConversations(c: Context) {
   }
   const threads = [...merged.values()].sort((a, b) =>
     new Date(b.last?.receivedAt).getTime() - new Date(a.last?.receivedAt).getTime()).slice(0, 100);
-  const phones = threads.map((row) => `+92${row.phone!.slice(1)}`);
+  const phones = threads.map((row) => customerPhone(row.phone!)!);
   const customers = await Customer.find({ phone: { $in: phones } }).select({ phone: 1, name: 1 });
   const names = new Map(customers.map((customer) => [customer.phone, customer.name]));
   const reads = await WhatsAppRead.find({ userId: c.get('user').id }).select({
@@ -75,7 +75,7 @@ export async function listConversations(c: Context) {
   const readThrough = new Map(reads.map((row) => [`${row.phoneNumberId}:${row.phone}`, row.readThrough.getTime()]));
   return c.json(threads.map((row) => ({
     ...row,
-    customerName: names.get(`+92${row.phone!.slice(1)}`) || null,
+    customerName: names.get(customerPhone(row.phone!)!) || null,
     unread: Boolean(row.lastInboundAt) && new Date(row.lastInboundAt).getTime() >
       (readThrough.get(`${row.phoneNumberId}:${row.phone}`) ?? 0),
     replyWindowOpen: isWhatsAppWindowOpen(row.lastInboundAt),
@@ -84,7 +84,7 @@ export async function listConversations(c: Context) {
 
 export async function getConversation(c: Context) {
   const phone = whatsappPhone(c.req.param('phone') ?? '');
-  if (!phone) return c.json({ message: 'Invalid Pakistani mobile number' }, 400);
+  if (!phone) return c.json({ message: 'Invalid phone number' }, 400);
   const phoneNumberId = c.req.query('phoneNumberId') || '';
   if (!phoneNumberId) return c.json({ message: 'phoneNumberId is required' }, 400);
   const branchId = c.get('branchId') as string | undefined;
@@ -102,7 +102,7 @@ export async function getConversation(c: Context) {
 /** Mark only messages already seen in the opened thread (no future-read timestamp). */
 export async function readConversation(c: Context) {
   const phone = whatsappPhone(c.req.param('phone') ?? '');
-  if (!phone) return c.json({ message: 'Invalid Pakistani mobile number' }, 400);
+  if (!phone) return c.json({ message: 'Invalid phone number' }, 400);
   const { phoneNumberId, messageId } = c.get('validatedJson') as { phoneNumberId: string; messageId: string };
   const branchId = c.get('branchId') as string | undefined;
   const connection = await WhatsAppConnection.findOne({ phoneNumberId, ...(branchId ? { branchId } : {}) });
@@ -126,7 +126,7 @@ export async function readConversation(c: Context) {
 export async function replyToConversation(c: Context) {
   const { phoneNumberId, text } = c.get('validatedJson') as { phoneNumberId: string; text: string };
   const phone = whatsappPhone(c.req.param('phone') ?? '');
-  if (!phone) return c.json({ message: 'Invalid Pakistani mobile number' }, 400);
+  if (!phone) return c.json({ message: 'Invalid phone number' }, 400);
   const branchId = c.get('branchId') as string | undefined;
   const connection = await WhatsAppConnection.findOne({ phoneNumberId, ...(branchId ? { branchId } : {}) });
   if (!connection) return c.json({ message: 'Connected restaurant WhatsApp number not found' }, 404);

@@ -4,6 +4,7 @@ import { runWithTenant, runWithoutTenant } from '../middlewares/tenant_context';
 import WhatsAppConnection from '../models/whatsapp_connection';
 import WhatsAppMessage, { type IWhatsAppMessage } from '../models/whatsapp_message';
 import { verifyWhatsAppSignature } from '../utils/whatsapp_crypto';
+import marketSettings from '../utils/market_settings';
 import { whatsappPhone } from '../utils/whatsapp_phone';
 import isPlatformWhatsAppNumber from '../utils/is_platform_whatsapp_number';
 import { processWhatsAppMessage } from '../services/whatsapp_flow';
@@ -155,7 +156,7 @@ export async function receiveWebhook(c: Context) {
             await WhatsAppMessage.updateOne({ _id: claimed._id }, { $unset: { processingAt: '' } });
           }
         }
-      });
+      }, await marketSettings(String(connection.restaurantId)));
     }
   }
   // Meta retries when processing fails. Dedupe records make replay safe.

@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { roundMoney } from '@shared/money';
+import { getMarket } from '../middlewares/tenant_context';
 import PAYMENT_METHODS from '../constants/payment_methods';
 
 const single = z.object({
@@ -11,7 +13,8 @@ const single = z.object({
 });
 
 // A distinct method also prevents older servers from treating a split as one full payment.
-const amount = z.number().int().positive();
+// In what the currency has: whole rupees in Pakistan, cents in dollars.
+const amount = z.number().positive().refine((value) => roundMoney(value, getMarket().decimals) === value, 'Enter an amount this currency has');
 const split = z.object({
   paymentMethod: z.literal('split'),
   paymentRequestId: z.uuid(),

@@ -37,7 +37,7 @@ export default function Document({ meta, assets, data, children }: DocumentProps
   const url = meta.canonical ? `${SITE.url}${meta.canonical === '/' ? '' : meta.canonical}` : undefined;
 
   return (
-    <html lang="en-PK">
+    <html lang="en">
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -57,7 +57,7 @@ export default function Document({ meta, assets, data, children }: DocumentProps
         <meta property="og:description" content={description} />
         {url && <meta property="og:url" content={url} />}
         <meta property="og:site_name" content={SITE.name} />
-        <meta property="og:locale" content="en_PK" />
+        <meta property="og:locale" content="en" />
         <meta property="og:image" content={OG_IMAGE} />
         <meta property="og:image:type" content="image/png" />
         <meta property="og:image:width" content="1200" />

@@ -3,8 +3,8 @@ const INCLUDED = [
   ['Branches and staff', 'no limit'],
   ['QR ordering at the table', 'included'],
   ['Reservations', 'included'],
-  ['Khata and WhatsApp statements', 'included'],
-  ['Offline orders', 'included'],
+  ['Customer tabs and statements', 'included'],
+  ['Offline orders over Wi-Fi', 'included'],
   ['Restora POS for Windows', 'included'],
   ['Themes and dark mode', 'included'],
   ['Setup help on WhatsApp', 'included'],
@@ -28,7 +28,7 @@ export default function PriceSlip() {
       <div aria-hidden="true" className="my-4 border-t-2 border-dashed border-ink/25" />
       <div className="flex items-baseline justify-between">
         <span className="text-base font-semibold">TOTAL</span>
-        <span className="font-display text-5xl font-extrabold tracking-tight">Rs 0</span>
+        <span className="font-display text-5xl font-extrabold tracking-tight">$0</span>
       </div>
       <p className="mt-4 text-ink-3">No card. No trial that runs out.</p>
     </div>

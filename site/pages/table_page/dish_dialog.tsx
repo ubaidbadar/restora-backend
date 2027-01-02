@@ -5,7 +5,7 @@ import type AddonGroup from '../../types/addon_group';
 import type Dish from '../../types/dish';
 import type ShowTools from '../../types/show_tools';
 import BottomSheet from '../../ui/bottom_sheet';
-import formatRs from '../../utils/format_rs';
+import useMoney from '../../utils/use_money';
 import Stepper from './stepper';
 
 const rule = (group: AddonGroup) =>
@@ -13,6 +13,7 @@ const rule = (group: AddonGroup) =>
 
 /** Picking a dish's size and add-ons (within each group's rules), a note for the kitchen, and how many. */
 function DishDialog({ dish, groups, close }: { dish: Dish; groups: AddonGroup[] } & ShowTools) {
+  const money = useMoney();
   const [pick, setPick] = useState({ sizeId: dish.sizes[0]!._id, addonIds: [] as string[], note: '', qty: 1 });
 
   const size = dish.sizes.find((entry) => entry._id === pick.sizeId)!;
@@ -58,7 +59,7 @@ function DishDialog({ dish, groups, close }: { dish: Dish; groups: AddonGroup[] 
           <Stepper label={dish.name} qty={pick.qty} min={1} onChange={(qty) => setPick({ ...pick, qty })} />
           <button type="button" disabled={Boolean(missing)} onClick={add} className="inline-flex min-h-12 min-w-0 flex-1 items-center justify-between gap-3 rounded-control bg-indigo px-5 font-semibold text-white hover:bg-indigo-deep disabled:bg-ink-3">
             <span className="truncate">{missing ? `Pick ${missing.name.toLowerCase()}` : 'Add'}</span>
-            <span className="whitespace-nowrap tabular-nums">{formatRs(unitPrice * pick.qty)}</span>
+            <span className="whitespace-nowrap tabular-nums">{money(unitPrice * pick.qty)}</span>
           </button>
         </div>
       }
@@ -71,7 +72,7 @@ function DishDialog({ dish, groups, close }: { dish: Dish; groups: AddonGroup[] 
           <legend className="mb-2 font-semibold">Size</legend>
           <div className="flex flex-col gap-2">
             {dish.sizes.map((entry) => (
-              <Choice key={entry._id} type="radio" name="size" checked={entry._id === pick.sizeId} onChange={() => setPick({ ...pick, sizeId: entry._id })} label={entry.name || 'Regular'} price={formatRs(entry.price)} />
+              <Choice key={entry._id} type="radio" name="size" checked={entry._id === pick.sizeId} onChange={() => setPick({ ...pick, sizeId: entry._id })} label={entry.name || 'Regular'} price={money(entry.price)} />
             ))}
           </div>
         </fieldset>
@@ -92,7 +93,7 @@ function DishDialog({ dish, groups, close }: { dish: Dish; groups: AddonGroup[] 
                 checked={pick.addonIds.includes(option._id)}
                 onChange={() => toggle(group, option._id)}
                 label={option.name}
-                price={option.price ? `+ ${formatRs(option.price)}` : 'Free'}
+                price={option.price ? `+ ${money(option.price)}` : 'Free'}
               />
             ))}
           </div>

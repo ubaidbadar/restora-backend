@@ -2,6 +2,7 @@ import { z } from 'zod';
 import ORDER_STATUSES from '../constants/order_status';
 import ORDER_TYPES from '../constants/order_types';
 import PAYMENT_METHODS from '../constants/payment_methods';
+import inWords from '../utils/in_words';
 import PAYMENT_STATUSES from '../constants/payment_statuses';
 
 export const orderItemInputSchema = z.object({
@@ -38,6 +39,8 @@ export const orderCreateSchema = z
     paymentStatus: z.enum(PAYMENT_STATUSES).default('unpaid'),
     clientId: z.string().trim().min(8).max(64).optional(),
     placedAt: z.iso.datetime().optional(),
+    /** Who took it, when the counter PC sends an order a waiter's phone gave it over Wi-Fi. The audit log still names who sent it. */
+    takenByName: z.string().trim().min(1).max(80).optional(),
   })
   .superRefine((order, ctx) => {
     if (order.type === 'dine_in' && !order.tableId && !order.tableName) {
@@ -62,7 +65,7 @@ export const orderCreateSchema = z
       ctx.addIssue({
         code: 'custom',
         path: ['paymentStatus'],
-        message: 'Khata needs a customer. Pick one above first.',
+        message: inWords('Khata needs a customer. Pick one above first.'),
       });
     }
   });
